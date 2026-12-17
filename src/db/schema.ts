@@ -257,6 +257,64 @@ export const parties = pgTable("parties", {
   accountId: uuid("account_id").references(() => accounts.id),
 });
 
+/* ---------- bank reconciliation ---------- */
+
+/** One imported bank statement file. */
+export const bankStatements = pgTable("bank_statements", {
+  id: id(),
+  businessId: biz(),
+  filename: text("filename").notNull().default(""),
+  fromDate: date("from_date"),
+  toDate: date("to_date"),
+  lineCount: integer("line_count").notNull().default(0),
+  skipped: integer("skipped").notNull().default(0),
+  importedBy: uuid("imported_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: created(),
+});
+
+/** A line from a bank statement. Amount is signed: positive money in, negative money out. */
+export const bankLines = pgTable("bank_lines", {
+  id: id(),
+  businessId: biz(),
+  statementId: uuid("statement_id").notNull().references(() => bankStatements.id, { onDelete: "cascade" }),
+  date: date("date").notNull(),
+  description: text("description").notNull().default(""),
+  reference: text("reference").notNull().default(""),
+  amount: money("amount").notNull(),
+  /** Running balance from the statement, when it has one. */
+  balance: money("balance"),
+  /** Position in the file, to keep the bank's order within a day. */
+  seq: integer("seq").notNull().default(0),
+  /** Hash of date, amount, text and occurrence, so overlapping statements don't import twice. */
+  fingerprint: text("fingerprint").notNull(),
+  cashEntryId: uuid("cash_entry_id").references(() => cashEntries.id, { onDelete: "set null" }),
+  /** The record that generated the matched cash line, so the match survives that line being rewritten. */
+  matchedSourceType: text("matched_source_type"),
+  matchedSourceId: text("matched_source_id"),
+  ignored: boolean("ignored").notNull().default(false),
+  matchedBy: uuid("matched_by").references(() => users.id, { onDelete: "set null" }),
+  matchedAt: timestamp("matched_at", { withTimezone: true }),
+  createdAt: created(),
+}, (t) => [
+  uniqueIndex("bank_lines_fp_idx").on(t.businessId, t.fingerprint),
+  uniqueIndex("bank_lines_cash_idx").on(t.cashEntryId),
+  index("bank_lines_date_idx").on(t.businessId, t.date),
+]);
+
+/** A finished reconciliation: the statement and the cash book agreed at this date. */
+export const bankReconciliations = pgTable("bank_reconciliations", {
+  id: id(),
+  businessId: biz(),
+  asAt: date("as_at").notNull(),
+  statementBalance: money("statement_balance").notNull(),
+  bookBalance: money("book_balance").notNull(),
+  depositsInTransit: money("deposits_in_transit").notNull().default(0),
+  unpresentedPayments: money("unpresented_payments").notNull().default(0),
+  notes: text("notes").notNull().default(""),
+  completedBy: uuid("completed_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: created(),
+}, (t) => [index("bank_rec_biz_idx").on(t.businessId, t.asAt)]);
+
 /* ---------- invoicing ---------- */
 export const customers = pgTable("customers", {
   id: id(),

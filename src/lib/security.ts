@@ -88,6 +88,7 @@ export type AuditAction =
   | "team.invite" | "team.invite_revoked" | "team.role_changed" | "team.member_removed" | "team.joined" | "team.left"
   | "business.created" | "business.updated" | "business.deleted" | "business.require_2fa" | "nrs.credentials_saved" | "nrs.credentials_cleared"
   | "invoice.validated" | "invoice.signed" | "invoice.transmitted" | "invoice.deleted" | "invoice.emailed"
+  | "bank.imported" | "bank.statement_deleted" | "bank.entry_created" | "bank.reconciled"
   | "data.export_book" | "data.export_report" | "data.export_account" | "data.export_business" | "account.deleted" | "account.updated";
 
 /** Never pass secrets or more personal data than needed in `meta`. Failures to log never block the action. */

@@ -41,6 +41,7 @@ The processor terms are in `/terms#dpa`. They cover acting only on instructions,
 - NRS API keys are encrypted with AES-256-GCM using `ENCRYPTION_KEY`, are never sent to the browser, and are redacted from the NRS call log.
 - SSRF guard (`src/lib/net.ts`): NRS and APP URLs must use https and resolve only to public addresses. This is checked when settings are saved and again before each call, and redirects are refused.
 - CSV exports prefix cells starting with `= + - @` (formula injection).
+- Bank statement imports: the browser preview is for display only. The server re-reads the raw CSV (capped at 900 KB and 5,000 lines) with the column choice rebuilt from known keys and bounded integers. Statement lines are business records (they can name customers and suppliers), are included in the business archive and are deleted with the business.
 - Logo uploads are checked by their file signature (PNG or JPEG), not by the type the browser declares, and are capped at 150 KB.
 - Database errors are replaced with plain messages before they reach the screen (`publicMessage`), so SQL and table names don't leak.
 - IP addresses are stored only as keyed HMAC hashes (data minimisation).

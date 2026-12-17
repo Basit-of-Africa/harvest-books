@@ -27,7 +27,7 @@ const ACTION_LABEL: Record<string, string> = {
   "team.joined": "Joined the business", "business.created": "Created the business", "business.updated": "Changed business setup",
   "nrs.credentials_saved": "Saved NRS connection", "nrs.credentials_cleared": "Removed NRS credentials", "invoice.validated": "Validated an invoice with NRS",
   "invoice.signed": "Signed an invoice", "invoice.transmitted": "Transmitted an invoice", "invoice.deleted": "Deleted a draft invoice",
-  "invoice.emailed": "Emailed an invoice", "data.export_book": "Exported a book to CSV", "data.export_report": "Downloaded a report", "data.export_account": "Downloaded personal data",
+  "invoice.emailed": "Emailed an invoice", "data.export_book": "Exported a book to CSV", "data.export_report": "Downloaded a report", "bank.imported": "Imported a bank statement", "bank.statement_deleted": "Removed a bank statement", "bank.entry_created": "Added a cash book entry from the bank statement", "bank.reconciled": "Completed a bank reconciliation", "data.export_account": "Downloaded personal data",
   "data.export_business": "Downloaded the business archive", "account.updated": "Updated profile",
 };
 

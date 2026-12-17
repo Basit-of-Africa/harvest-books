@@ -25,7 +25,7 @@ export default function Privacy() {
         <tbody>
           <tr><td>Account</td><td>Name, email address, password (stored only as a bcrypt hash), role in each business, and, if you turn on two-factor sign-in, its key (encrypted) and recovery codes (stored only as hashes)</td><td>You, or the owner who invited you</td></tr>
           <tr><td>Business profile</td><td>Business name, TIN, address, phone, email, bank details, logo, NRS Business and Service IDs</td><td>The business owner</td></tr>
-          <tr><td>Business records</td><td>Customer and supplier names, TINs and contact details; staff names, roles, days worked and pay; sales, purchases, assets and balances</td><td>People in the business who keep the books</td></tr>
+          <tr><td>Business records</td><td>Customer and supplier names, TINs and contact details; staff names, roles, days worked and pay; sales, purchases, assets and balances; bank statement lines you import (dates, amounts, narrations that may name the other party) and reconciliations</td><td>People in the business who keep the books</td></tr>
           <tr><td>E-invoices</td><td>Invoice contents, IRN, QR code, cryptographic stamp, NRS responses</td><td>You and the NRS e-invoicing service</td></tr>
           <tr><td>Security records</td><td>Sign-in times, failed attempts, device type (browser and operating system), a keyed hash of your IP address, actions taken on the account</td><td>Collected automatically when you use the app</td></tr>
           <tr><td>Messages</td><td>Emails you ask us to send, such as invoices and invitations</td><td>You</td></tr>

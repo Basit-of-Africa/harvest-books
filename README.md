@@ -10,6 +10,7 @@ Bookkeeping and NRS e-invoicing for Nigerian agribusinesses. Built on the *Simpl
 |---|---|
 | **Books** | Cash book, sales, purchases, petty cash, inventory, payroll, asset register, debtors and creditors. The workbook's formulas are kept: running balances, quantity × price, per-item stock, straight-line depreciation. Every book exports to CSV. |
 | **Double entry** | Every entry posts a balanced journal entry to a chart of accounts. A cash sale also writes its cash book line; a credit sale or purchase creates the debtor or creditor; payments recorded against them go to the cash book. The trial balance shows whether debits and credits match. |
+| **Bank reconciliation** | Import CSV statements from any Nigerian bank (columns detected from the headers, and correctable before import; overlapping statements don't double-import). Lines are matched to the cash book by amount, date and shared words or references, with confident matches accepted in one click. Bank charges, interest and other items missing from the books are added to the cash book and posted in one step. The reconciliation statement shows deposits in transit and unpresented payments, and a completed reconciliation is recorded with who signed it off. |
 | **Reports** | Profit and loss (with cost of sales, gross and net profit, and comparison with the previous period or the same period last year), balance sheet (current and non-current, with this year's profit split from earlier years and a balance check), and aged receivables and payables in 30-day columns, checked against the ledger. Each prints or saves as PDF and downloads as CSV. |
 | **Monthly summary** | The workbook's SUMIFS totals for any period, plus cash at bank, profit, net VAT, overdue debtors and an e-invoicing readiness checklist. |
 | **NRS e-invoicing** | B2B, B2G and B2C invoices, credit notes and debit notes. Required-field checks, IRN generation, the NRS JSON payload, validation and signing through a pluggable provider, transmission, payment-status updates, a call log, and posting into the books. |
@@ -116,7 +117,7 @@ Posting is idempotent: editing an entry rewrites its journal entry and anything 
 
 ```
 src/app/(auth)        sign in, two-factor code and setup, sign up, invitations, onboarding, updated-terms consent
-src/app/(app)         dashboard, books/[book], invoices, accounts, reports/[report], settings, team, account (privacy and security)
+src/app/(app)         dashboard, books/[book], bank (matching and reconcile), invoices, accounts, reports/[report], settings, team, account (privacy and security)
 src/app/(legal)       privacy policy and terms of service
 src/app/api/cron      daily retention clean-up
 src/middleware.ts     Content Security Policy (per-request nonce) and the sign-in gate
@@ -129,6 +130,9 @@ src/lib/privacy.ts    data export, account and business deletion, retention
 src/lib/net.ts        SSRF guard for outbound NRS calls
 src/components/AppShell.tsx  sidebar, header and mobile drawer
 src/lib/posting.ts    double-entry rules
+src/lib/bank-csv.ts   bank statement CSV reader (shared by browser preview and server)
+src/lib/bank-match.ts matching suggestions and the reconciliation sum (pure, unit-tested)
+src/lib/bank.ts       statement import, matching, reconciliation queries
 src/lib/report-math.ts  profit and loss, balance sheet and ageing calculations (pure, unit-tested)
 src/lib/reports.ts    report queries
 src/lib/books.ts      book definitions and workbook formulas
@@ -145,6 +149,9 @@ data/sample-books.json  example rows from the workbook
 - Amounts are in naira only.
 - One PDF page holds about 20 invoice lines.
 - Many unprocessed agricultural products are zero-rated or exempt from VAT. Set the tax category for each line, and confirm each product's treatment with a tax adviser.
+- Bank statements are imported from CSV. Save Excel statements as CSV first; PDF statements can't be read. There is no live bank feed.
+- The cash book is treated as one bank account (account 1000). Businesses with several bank accounts reconcile them together.
+- Reports assume a January to December financial year.
 - Depreciation is computed live in the asset register and posted to the journal only when you choose to post it.
 
 ## References

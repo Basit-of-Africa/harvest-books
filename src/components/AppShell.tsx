@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Banknote, BookOpen, Boxes, Building2, CalendarClock, FileBarChart, FileText, Landmark, HandCoins, LayoutDashboard, LogOut, Menu, Plus, Receipt,
+  ArrowRightLeft, Banknote, BookOpen, Boxes, Building2, CalendarClock, FileBarChart, FileText, Landmark, HandCoins, LayoutDashboard, LogOut, Menu, Plus, Receipt,
   Scale, Settings, ShieldCheck, ShoppingCart, Sprout, Tractor, UserCog, Users, Wallet, X,
 } from "lucide-react";
 import { NavLink } from "./NavLink";
@@ -73,6 +73,7 @@ export function AppShell({ appName, tagline, user, role, business, memberships, 
           <NavLink href="/books/payroll" icon={<Users />} onNavigate={close}>Payroll</NavLink>
           <NavLink href="/books/assets" icon={<Tractor />} onNavigate={close}>Asset register</NavLink>
           <NavLink href="/books/parties" icon={<BookOpen />} onNavigate={close}>Debtors and creditors</NavLink>
+          <NavLink href="/bank" icon={<ArrowRightLeft />} onNavigate={close}>Bank reconciliation</NavLink>
         </nav>
         <nav className="navgroup" aria-label="Reports">
           <h4>Reports</h4>
