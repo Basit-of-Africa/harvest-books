@@ -20,8 +20,9 @@ export async function exportPersonalData(userId: string) {
   return {
     exportedAt: new Date().toISOString(),
     service: APP_NAME,
-    about: "Personal data FarmTrace holds about you. Business records you keep for a business are exported separately by its owner.",
+    about: "Personal data FarmTrace holds about you. Your password hash, two-factor secret and recovery codes are left out for your security. Business records you keep for a business are exported separately by its owner.",
     account: { id: u.id, name: u.name, email: u.email, createdAt: u.createdAt, passwordLastChanged: u.passwordChangedAt },
+    twoFactor: { enabled: !!u.totpEnabledAt, since: u.totpEnabledAt, recoveryCodesLeft: u.recoveryCodes.length },
     consent: { policyVersion: u.termsVersion, acceptedAt: u.termsAcceptedAt, currentPolicyVersion: POLICY_VERSION },
     memberships, sessions, invitesSent, activity,
   };
@@ -115,6 +116,7 @@ export async function purgeExpired() {
   const attempts = await db.delete(schema.authAttempts).where(lt(schema.authAttempts.createdAt, ago(RETENTION.authAttemptsHours * 36e5))).returning({ id: schema.authAttempts.id });
   const invites = await db.delete(schema.invites)
     .where(or(lt(schema.invites.expiresAt, ago(RETENTION.invitesDays * 864e5)), and(isNotNull(schema.invites.acceptedAt), lt(schema.invites.acceptedAt, ago(RETENTION.invitesDays * 864e5))))).returning({ id: schema.invites.id });
+  const challenges = await db.delete(schema.loginChallenges).where(lt(schema.loginChallenges.expiresAt, new Date(now))).returning({ id: schema.loginChallenges.id });
   const audit = await db.delete(schema.auditLogs).where(lt(schema.auditLogs.createdAt, ago(RETENTION.auditDays * 864e5))).returning({ id: schema.auditLogs.id });
-  return { sessions: sessions.length, authAttempts: attempts.length, invites: invites.length, auditLogs: audit.length };
+  return { sessions: sessions.length, loginChallenges: challenges.length, authAttempts: attempts.length, invites: invites.length, auditLogs: audit.length };
 }

@@ -10,11 +10,12 @@ Bookkeeping and NRS e-invoicing for Nigerian agribusinesses. Built on the *Simpl
 |---|---|
 | **Books** | Cash book, sales, purchases, petty cash, inventory, payroll, asset register, debtors and creditors. The workbook's formulas are kept: running balances, quantity × price, per-item stock, straight-line depreciation. Every book exports to CSV. |
 | **Double entry** | Every entry posts a balanced journal entry to a chart of accounts. A cash sale also writes its cash book line; a credit sale or purchase creates the debtor or creditor; payments recorded against them go to the cash book. The trial balance shows whether debits and credits match. |
+| **Reports** | Profit and loss (with cost of sales, gross and net profit, and comparison with the previous period or the same period last year), balance sheet (current and non-current, with this year's profit split from earlier years and a balance check), and aged receivables and payables in 30-day columns, checked against the ledger. Each prints or saves as PDF and downloads as CSV. |
 | **Monthly summary** | The workbook's SUMIFS totals for any period, plus cash at bank, profit, net VAT, overdue debtors and an e-invoicing readiness checklist. |
 | **NRS e-invoicing** | B2B, B2G and B2C invoices, credit notes and debit notes. Required-field checks, IRN generation, the NRS JSON payload, validation and signing through a pluggable provider, transmission, payment-status updates, a call log, and posting into the books. |
 | **Invoice PDF and email** | Branded A4 PDF with the NRS seal (QR code, IRN, CSID), emailed to the customer over SMTP. |
 | **Logins and roles** | Email and password accounts. Several businesses per person. Owner, accountant and viewer roles. Invitations by link or email. |
-| **Security** | Rate-limited sign-in with lockout, 12-character password policy, `__Host-` session cookies with idle and absolute timeouts, remote sign-out, a nonce-based Content Security Policy and other security headers, SSRF guard on NRS URLs, CSV formula-injection protection, and an audit log. |
+| **Security** | Two-factor sign-in with an authenticator app (TOTP) and single-use recovery codes, which an owner can require for the whole team. Rate-limited sign-in with lockout, 12-character password policy, `__Host-` session cookies with idle and absolute timeouts, remote sign-out, a nonce-based Content Security Policy and other security headers, SSRF guard on NRS URLs, CSV formula-injection protection, and an audit log. |
 | **Privacy** | Built for the Nigeria Data Protection Act 2023 and the GDPR: Privacy Policy, Terms with data processing terms, a cookie notice (essential cookies only), consent recorded per policy version, self-service data download, account and business deletion, and automatic retention clean-up. |
 
 ## Look and feel
@@ -114,17 +115,22 @@ Posting is idempotent: editing an entry rewrites its journal entry and anything 
 ## Project layout
 
 ```
-src/app/(auth)        sign in, sign up, invitations, onboarding, updated-terms consent
-src/app/(app)         dashboard, books/[book], invoices, accounts, settings, team, account (privacy and security)
+src/app/(auth)        sign in, two-factor code and setup, sign up, invitations, onboarding, updated-terms consent
+src/app/(app)         dashboard, books/[book], invoices, accounts, reports/[report], settings, team, account (privacy and security)
 src/app/(legal)       privacy policy and terms of service
 src/app/api/cron      daily retention clean-up
 src/middleware.ts     Content Security Policy (per-request nonce) and the sign-in gate
 src/lib/auth.ts       sessions, roles
+src/lib/totp.ts       one-time codes (RFC 6238) and recovery codes
+src/lib/mfa.ts        two-factor sign-in challenge, setup and enforcement
+src/lib/crypto.ts     AES-256-GCM sealing for stored secrets
 src/lib/security.ts   rate limits, password policy, audit log, safe error messages
 src/lib/privacy.ts    data export, account and business deletion, retention
 src/lib/net.ts        SSRF guard for outbound NRS calls
 src/components/AppShell.tsx  sidebar, header and mobile drawer
 src/lib/posting.ts    double-entry rules
+src/lib/report-math.ts  profit and loss, balance sheet and ageing calculations (pure, unit-tested)
+src/lib/reports.ts    report queries
 src/lib/books.ts      book definitions and workbook formulas
 src/lib/nrs/core.ts   totals, IRN, validation, NRS payload (shared by browser and server)
 src/lib/nrs/providers.ts  NRS connection adapters, credential encryption, QR builder

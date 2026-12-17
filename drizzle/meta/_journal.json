@@ -15,6 +15,13 @@
       "when": 1794505287553,
       "tag": "0001_security_privacy",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797539620739,
+      "tag": "0002_two_factor",
+      "breakpoints": true
     }
   ]
 }

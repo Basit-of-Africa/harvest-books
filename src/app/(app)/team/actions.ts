@@ -63,3 +63,14 @@ export async function revokeInvite(fd: FormData) {
   await audit({ action: "team.invite_revoked", userId: ctx.user.id, businessId: ctx.business.id });
   back("/team", "ok", "Invitation withdrawn.");
 }
+
+/** Owner switch: everyone must use two-factor sign-in to open this business. */
+export async function setRequire2fa(fd: FormData) {
+  const ctx = await requireBusiness("owner");
+  const on = fd.get("require") === "on";
+  if (on && !ctx.user.mfa) back("/team", "err", "Turn on two-factor sign-in for your own account first, on the Privacy and security page.");
+  await db.update(schema.businesses).set({ require2fa: on }).where(eq(schema.businesses.id, ctx.business.id));
+  await audit({ action: "business.require_2fa", userId: ctx.user.id, businessId: ctx.business.id, meta: { on } });
+  revalidatePath("/team");
+  back("/team", "ok", on ? "Two-factor sign-in is now required. Members without it will be asked to set it up next time they open the business." : "Two-factor sign-in is no longer required.");
+}

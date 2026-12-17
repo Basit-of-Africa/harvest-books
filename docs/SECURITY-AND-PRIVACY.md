@@ -20,6 +20,10 @@ The processor terms are in `/terms#dpa`. They cover acting only on instructions,
 - Rate limits are stored in the database, so they hold across serverless instances: 5 failed sign-ins per email in 15 minutes locks that email, 30 attempts per network in 15 minutes are allowed, and 10 sign-ups per network per hour. The email limit applies whether or not the account exists. Unknown emails are checked against a dummy bcrypt hash, so response timing doesn't reveal which accounts exist.
 - The session cookie is `__Host-ft_session`, with HttpOnly, Secure, SameSite=Lax and Path=/. It holds a random 256-bit token, and only its SHA-256 is stored.
 - Sessions end after 12 hours idle and 14 days in any case. A fresh token is issued at every sign-in.
+- **Two-factor sign-in** (`src/lib/totp.ts`, `src/lib/mfa.ts`): time-based codes from an authenticator app (RFC 6238, 6 digits, 30 seconds, one step of clock drift). The key is a 160-bit random secret sealed with AES-256-GCM; it only becomes active after the person enters a working code. Each code works once (the last accepted time step is stored and updated conditionally, so two racing requests can't both use it).
+  - After the password, a 10-minute challenge is stored (only the SHA-256 of its token) and its token sits in an HttpOnly cookie limited to `/login`. No session exists until the code is right. 5 wrong codes end the challenge; 10 per person in 15 minutes block further tries across challenges.
+  - Ten single-use recovery codes (50 random bits each) are shown once and stored only as SHA-256 hashes. Using one is logged and the person is told how many are left. New codes need a current code. Turning two-factor off needs the password and a code.
+  - Turning it on signs out every other device. An owner can require it for a whole business; `requireBusiness` enforces this for every page, action and download, and members can't turn it off while they belong to such a business.
 - A password change signs out every other device. People can see their devices and sign them out remotely on `/account`.
 - Server actions get Next.js's built-in Origin check against CSRF. `serverActions.allowedOrigins` is pinned to `APP_URL`.
 
@@ -89,7 +93,7 @@ The clean-up runs daily through Vercel Cron (`vercel.json`, which calls `/api/cr
 11. **Staff training.** Anyone with production database access should be trained and bound by confidentiality. Keep that access to a minimum.
 
 ## Ideas for later
-- Two-factor authentication (TOTP or passkeys) for owners.
+- Passkeys (WebAuthn) as a second factor or a password replacement.
 - Email verification at sign-up, and self-service password reset by email.
 - Field-level encryption for bank details and staff pay.
 - Alerting on lockouts and unusual exports.

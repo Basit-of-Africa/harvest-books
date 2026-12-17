@@ -23,7 +23,7 @@ export default function Privacy() {
       <div className="tbl"><table>
         <thead><tr><th>Data</th><th>Examples</th><th>Where it comes from</th></tr></thead>
         <tbody>
-          <tr><td>Account</td><td>Name, email address, password (stored only as a bcrypt hash), role in each business</td><td>You, or the owner who invited you</td></tr>
+          <tr><td>Account</td><td>Name, email address, password (stored only as a bcrypt hash), role in each business, and, if you turn on two-factor sign-in, its key (encrypted) and recovery codes (stored only as hashes)</td><td>You, or the owner who invited you</td></tr>
           <tr><td>Business profile</td><td>Business name, TIN, address, phone, email, bank details, logo, NRS Business and Service IDs</td><td>The business owner</td></tr>
           <tr><td>Business records</td><td>Customer and supplier names, TINs and contact details; staff names, roles, days worked and pay; sales, purchases, assets and balances</td><td>People in the business who keep the books</td></tr>
           <tr><td>E-invoices</td><td>Invoice contents, IRN, QR code, cryptographic stamp, NRS responses</td><td>You and the NRS e-invoicing service</td></tr>
@@ -76,7 +76,7 @@ export default function Privacy() {
       <ul>
         <li>Encryption in transit everywhere (HTTPS with HSTS) and encryption at rest by our database host.</li>
         <li>NRS API keys and secrets are encrypted again with AES-256-GCM before storage and are never shown back.</li>
-        <li>Passwords are hashed with bcrypt and must be at least 12 characters. Sign-in is rate-limited and locked after repeated failures.</li>
+        <li>Passwords are hashed with bcrypt and must be at least 12 characters. Sign-in is rate-limited and locked after repeated failures. Two-factor sign-in with an authenticator app is available to everyone, and business owners can require it for their team.</li>
         <li>Sessions use secure, HTTP-only cookies, are tied to the device that signed in, end after inactivity, and can be signed out remotely.</li>
         <li>Role-based access inside each business; every request is checked against the business it touches.</li>
         <li>A strict Content Security Policy and other browser security headers to block cross-site scripting and clickjacking.</li>

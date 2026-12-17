@@ -84,10 +84,11 @@ export async function recordAttempt(key: string, ok: boolean) {
 export type AuditAction =
   | "auth.signin" | "auth.signin_failed" | "auth.locked" | "auth.signout" | "auth.signup" | "auth.password_changed"
   | "auth.sessions_revoked" | "auth.session_revoked" | "auth.consent"
+  | "auth.mfa_enabled" | "auth.mfa_disabled" | "auth.mfa_failed" | "auth.recovery_used" | "auth.recovery_regenerated"
   | "team.invite" | "team.invite_revoked" | "team.role_changed" | "team.member_removed" | "team.joined" | "team.left"
-  | "business.created" | "business.updated" | "business.deleted" | "nrs.credentials_saved" | "nrs.credentials_cleared"
+  | "business.created" | "business.updated" | "business.deleted" | "business.require_2fa" | "nrs.credentials_saved" | "nrs.credentials_cleared"
   | "invoice.validated" | "invoice.signed" | "invoice.transmitted" | "invoice.deleted" | "invoice.emailed"
-  | "data.export_book" | "data.export_account" | "data.export_business" | "account.deleted" | "account.updated";
+  | "data.export_book" | "data.export_report" | "data.export_account" | "data.export_business" | "account.deleted" | "account.updated";
 
 /** Never pass secrets or more personal data than needed in `meta`. Failures to log never block the action. */
 export async function audit(e: { action: AuditAction; userId?: string | null; businessId?: string | null; target?: string; meta?: Record<string, unknown> }) {

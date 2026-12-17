@@ -7,6 +7,7 @@ import { endSession, hashPassword, requireBusiness, requireUser, revokeSessions,
 import { back, str } from "@/lib/flash";
 import { audit, countRecent, passwordProblem, recordAttempt } from "@/lib/security";
 import { deleteAccount, deleteBusiness, planAccountDeletion } from "@/lib/privacy";
+import { businessesRequiring2fa, checkSecondFactor, disableTwoFactor } from "@/lib/mfa";
 
 const HERE = "/account";
 
@@ -40,6 +41,19 @@ export async function changePassword(fd: FormData) {
   await revokeSessions(ctx.user.id, ctx.sessionId);
   await audit({ action: "auth.password_changed", userId: ctx.user.id });
   back(HERE, "ok", "Password changed. You have been signed out on every other device.");
+}
+
+export async function turnOffTwoFactor(fd: FormData) {
+  const ctx = await requireUser();
+  const where = HERE;
+  const required = await businessesRequiring2fa(ctx.user.id);
+  if (required.length) back(where, "err", `${required.map((b) => b.name).join(", ")} requires two-factor sign-in. Ask the owner, or leave the business first.`);
+  await confirmPassword(ctx.user.id, String(fd.get("password") ?? ""), where);
+  const r = await checkSecondFactor(ctx.user.id, str(fd, "code"));
+  if (!r.ok) back(where, "err", r.reason === "limit" ? "Too many wrong codes. Wait 15 minutes and try again." : "That code is not right.");
+  await disableTwoFactor(ctx.user.id);
+  await audit({ action: "auth.mfa_disabled", userId: ctx.user.id });
+  back(HERE, "ok", "Two-factor sign-in is off. We recommend turning it back on.");
 }
 
 export async function revokeSession(fd: FormData) {

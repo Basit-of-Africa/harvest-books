@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Banknote, BookOpen, Boxes, Building2, FileText, HandCoins, LayoutDashboard, LogOut, Menu, Plus, Receipt,
+  Banknote, BookOpen, Boxes, Building2, CalendarClock, FileBarChart, FileText, Landmark, HandCoins, LayoutDashboard, LogOut, Menu, Plus, Receipt,
   Scale, Settings, ShieldCheck, ShoppingCart, Sprout, Tractor, UserCog, Users, Wallet, X,
 } from "lucide-react";
 import { NavLink } from "./NavLink";
@@ -73,6 +73,13 @@ export function AppShell({ appName, tagline, user, role, business, memberships, 
           <NavLink href="/books/payroll" icon={<Users />} onNavigate={close}>Payroll</NavLink>
           <NavLink href="/books/assets" icon={<Tractor />} onNavigate={close}>Asset register</NavLink>
           <NavLink href="/books/parties" icon={<BookOpen />} onNavigate={close}>Debtors and creditors</NavLink>
+        </nav>
+        <nav className="navgroup" aria-label="Reports">
+          <h4>Reports</h4>
+          <NavLink href="/reports/profit-and-loss" icon={<FileBarChart />} onNavigate={close}>Profit and loss</NavLink>
+          <NavLink href="/reports/balance-sheet" icon={<Landmark />} onNavigate={close}>Balance sheet</NavLink>
+          <NavLink href="/reports/aged-receivables" icon={<CalendarClock />} onNavigate={close}>Aged receivables</NavLink>
+          <NavLink href="/reports/aged-payables" icon={<Wallet />} onNavigate={close}>Aged payables</NavLink>
         </nav>
         <nav className="navgroup" aria-label="Accounts and setup">
           <h4>Accounts and setup</h4>

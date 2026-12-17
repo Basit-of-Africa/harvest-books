@@ -24,6 +24,13 @@ export const users = pgTable("users", {
   /** Consecutive failed sign-ins and the lockout they trigger. */
   failedLogins: integer("failed_logins").notNull().default(0),
   lockedUntil: timestamp("locked_until", { withTimezone: true }),
+  /** Two-factor sign-in (TOTP). Secrets are AES-GCM sealed; recovery codes are stored only as SHA-256 hashes. */
+  totpSecret: text("totp_secret").notNull().default(""),
+  totpPending: text("totp_pending").notNull().default(""),
+  totpEnabledAt: timestamp("totp_enabled_at", { withTimezone: true }),
+  /** Time step of the last accepted code, so a code can't be used twice. */
+  totpLastStep: integer("totp_last_step").notNull().default(0),
+  recoveryCodes: jsonb("recovery_codes").$type<string[]>().notNull().default([]),
   createdAt: created(),
 }, (t) => [uniqueIndex("users_email_idx").on(t.email)]);
 
@@ -58,6 +65,8 @@ export const businesses = pgTable("businesses", {
   /* NRS connection: provider name plus AES-GCM encrypted JSON of credentials */
   nrsProvider: text("nrs_provider").notNull().default("sandbox"),
   nrsCredentials: text("nrs_credentials").notNull().default(""),
+  /** When on, every member must use two-factor sign-in to open this business. */
+  require2fa: boolean("require_2fa").notNull().default(false),
   createdAt: created(),
 });
 
@@ -80,6 +89,15 @@ export const sessions = pgTable("sessions", {
   ipHash: text("ip_hash").notNull().default(""),
   createdAt: created(),
 }, (t) => [index("sessions_user_idx").on(t.userId), index("sessions_exp_idx").on(t.expiresAt)]);
+
+/** A password check passed and the second factor is still owed. The cookie holds the token; only its hash is stored. */
+export const loginChallenges = pgTable("login_challenges", {
+  id: text("id").primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  attempts: integer("attempts").notNull().default(0),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: created(),
+}, (t) => [index("login_challenges_user_idx").on(t.userId)]);
 
 /** Sign-in and sign-up attempts, keyed by a hash of the email or IP, for rate limiting. Purged after a day. */
 export const authAttempts = pgTable("auth_attempts", {

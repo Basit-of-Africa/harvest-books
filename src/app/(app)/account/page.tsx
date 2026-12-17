@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { desc, eq, or } from "drizzle-orm";
-import { Download, KeyRound, LogOut, MonitorSmartphone, ShieldCheck, Trash2 } from "lucide-react";
+import { Download, KeyRound, LogOut, MonitorSmartphone, ShieldCheck, Smartphone, Trash2 } from "lucide-react";
 import { db, schema } from "@/db";
 import { can, requireBusiness } from "@/lib/auth";
 import { fmtDate } from "@/lib/format";
@@ -9,19 +9,25 @@ import { planAccountDeletion, RETENTION } from "@/lib/privacy";
 import { Flash } from "@/components/Flash";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { PASSWORD_HINT } from "@/components/Consent";
-import { changePassword, deleteMyAccount, deleteThisBusiness, revokeOtherSessions, revokeSession, updateName } from "./actions";
+import { RegenerateForm } from "@/components/TwoFactor";
+import { businessesRequiring2fa } from "@/lib/mfa";
+import { regenerateRecoveryCodes } from "../../(auth)/two-factor/actions";
+import { changePassword, deleteMyAccount, deleteThisBusiness, revokeOtherSessions, revokeSession, turnOffTwoFactor, updateName } from "./actions";
 
 export const metadata = { title: "Privacy and security" };
 
 const ACTION_LABEL: Record<string, string> = {
   "auth.signin": "Signed in", "auth.signin_failed": "Failed sign-in", "auth.locked": "Sign-in locked after failed attempts", "auth.signout": "Signed out",
   "auth.signup": "Account created", "auth.password_changed": "Password changed", "auth.sessions_revoked": "Signed out other devices",
-  "auth.session_revoked": "Signed out a device", "auth.consent": "Accepted updated terms", "team.invite": "Invited a team member",
+  "auth.session_revoked": "Signed out a device", "auth.consent": "Accepted updated terms",
+  "auth.mfa_enabled": "Turned on two-factor sign-in", "auth.mfa_disabled": "Turned off two-factor sign-in", "auth.mfa_failed": "Wrong two-factor code",
+  "auth.recovery_used": "Signed in with a recovery code", "auth.recovery_regenerated": "Made new recovery codes",
+  "business.require_2fa": "Changed the two-factor requirement", "team.invite": "Invited a team member",
   "team.invite_revoked": "Withdrew an invitation", "team.role_changed": "Changed a team role", "team.member_removed": "Removed a team member",
   "team.joined": "Joined the business", "business.created": "Created the business", "business.updated": "Changed business setup",
   "nrs.credentials_saved": "Saved NRS connection", "nrs.credentials_cleared": "Removed NRS credentials", "invoice.validated": "Validated an invoice with NRS",
   "invoice.signed": "Signed an invoice", "invoice.transmitted": "Transmitted an invoice", "invoice.deleted": "Deleted a draft invoice",
-  "invoice.emailed": "Emailed an invoice", "data.export_book": "Exported a book to CSV", "data.export_account": "Downloaded personal data",
+  "invoice.emailed": "Emailed an invoice", "data.export_book": "Exported a book to CSV", "data.export_report": "Downloaded a report", "data.export_account": "Downloaded personal data",
   "data.export_business": "Downloaded the business archive", "account.updated": "Updated profile",
 };
 
@@ -46,6 +52,7 @@ export default async function Account({ searchParams }: { searchParams: Promise<
     .innerJoin(schema.users, eq(schema.users.id, schema.memberships.userId)).where(eq(schema.memberships.businessId, ctx.business.id)) : [];
   const nameOf = (id: string | null) => (id === ctx.user.id ? "You" : people.find((p) => p.id === id)?.name ?? "Former member");
   const plan = await planAccountDeletion(ctx.user.id);
+  const requiring = me.totpEnabledAt ? await businessesRequiring2fa(ctx.user.id) : [];
 
   return (
     <div className="wrap">
@@ -78,6 +85,7 @@ export default async function Account({ searchParams }: { searchParams: Promise<
           <div className="panel-h"><h2><ShieldCheck size={18} style={{ verticalAlign: -3, marginRight: 8 }} />How your account is protected</h2></div>
           <ul className="checklist">
             <li><span className="tick on" aria-hidden="true" /><span>Encrypted connection (HTTPS with HSTS) on every page</span></li>
+            <li><span className={`tick${me.totpEnabledAt ? " on" : ""}`} aria-hidden="true" /><span>{me.totpEnabledAt ? "Two-factor sign-in with an authenticator app" : "Two-factor sign-in is off: turn it on below"}</span></li>
             <li><span className="tick on" aria-hidden="true" /><span>Password stored only as a bcrypt hash</span></li>
             <li><span className="tick on" aria-hidden="true" /><span>Sign-in locked for 15 minutes after 5 wrong passwords</span></li>
             <li><span className="tick on" aria-hidden="true" /><span>Signed out after 12 hours idle, and after 14 days in any case</span></li>
@@ -87,6 +95,39 @@ export default async function Account({ searchParams }: { searchParams: Promise<
           <p className="hint" style={{ marginTop: 14 }}>You accepted the privacy policy and terms version {me.termsVersion || "—"}{me.termsAcceptedAt ? ` on ${fmtDate(me.termsAcceptedAt)}` : ""}{me.termsVersion !== POLICY_VERSION ? " (an update is waiting)" : ""}. <Link href="/privacy">Read the Privacy Policy</Link>.</p>
         </section>
       </div>
+
+      <section className="panel" id="two-factor">
+        <div className="panel-h">
+          <h2><Smartphone size={18} style={{ verticalAlign: -3, marginRight: 8 }} />Two-factor sign-in</h2>
+          <span className={`status-pill${me.totpEnabledAt ? " on" : ""}`}>{me.totpEnabledAt ? `On since ${fmtDate(me.totpEnabledAt)}` : "Off"}</span>
+        </div>
+        {me.totpEnabledAt ? (
+          <div className="grid g2" style={{ alignItems: "start", gap: 24 }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              <p className="muted small">Each sign-in asks for a code from your authenticator app. You have <b>{me.recoveryCodes.length}</b> unused recovery code{me.recoveryCodes.length === 1 ? "" : "s"} for when you don&apos;t have your phone.</p>
+              {me.recoveryCodes.length <= 3 && <div className="note warn">You are running low on recovery codes. Make new ones and keep them somewhere safe.</div>}
+              <RegenerateForm action={regenerateRecoveryCodes} />
+            </div>
+            <form action={turnOffTwoFactor} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              {requiring.length > 0
+                ? <div className="note warn">{requiring.map((b) => b.name).join(", ")} {requiring.length > 1 ? "require" : "requires"} two-factor sign-in, so you can&apos;t turn it off while you are a member.</div>
+                : <>
+                  <p className="muted small">Turning it off makes your account easier to break into. You will need your password and a current code.</p>
+                  <div className="grid g2" style={{ alignItems: "end" }}>
+                    <label className="f" htmlFor="off-password">Password<input id="off-password" name="password" type="password" autoComplete="current-password" required maxLength={200} /></label>
+                    <label className="f" htmlFor="off-code">Code<input id="off-code" name="code" inputMode="numeric" autoComplete="one-time-code" required maxLength={20} /></label>
+                  </div>
+                  <div className="row end"><ConfirmButton className="danger" confirmLabel="Turn it off">Turn off two-factor sign-in</ConfirmButton></div>
+                </>}
+            </form>
+          </div>
+        ) : (
+          <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 14 }}>
+            <p className="muted small" style={{ maxWidth: "70ch", margin: 0 }}>Add a second step to sign-in: a 6-digit code from an app on your phone, such as Google Authenticator or Microsoft Authenticator. Someone who steals your password still can&apos;t open your books.</p>
+            <Link className="btn primary" href="/two-factor"><ShieldCheck />Set up two-factor sign-in</Link>
+          </div>
+        )}
+      </section>
 
       <section className="panel flush">
         <div className="panel-h" style={{ padding: "20px 22px 0" }}>
@@ -122,7 +163,7 @@ export default async function Account({ searchParams }: { searchParams: Promise<
             <thead><tr><th>When</th>{owner && <th>Who</th>}<th>What</th></tr></thead>
             <tbody>{activity.map((a) => (
               <tr key={a.id}><td className="d">{when(a.createdAt)}</td>{owner && <td>{nameOf(a.userId)}</td>}
-                <td>{ACTION_LABEL[a.action] ?? a.action}{a.action.includes("failed") || a.action.includes("locked") ? <> <span className="chip bad">Check</span></> : null}{typeof a.meta?.number === "string" ? <span className="muted"> · {a.meta.number}</span> : null}{a.target && a.action === "data.export_book" ? <span className="muted"> · {a.target}</span> : null}</td></tr>))}</tbody>
+                <td>{ACTION_LABEL[a.action] ?? a.action}{a.action.includes("failed") || a.action.includes("locked") ? <> <span className="chip bad">Check</span></> : null}{typeof a.meta?.number === "string" ? <span className="muted"> · {a.meta.number}</span> : null}{a.target && (a.action === "data.export_book" || a.action === "data.export_report") ? <span className="muted"> · {a.target}</span> : null}</td></tr>))}</tbody>
           </table></div>
         ) : <div className="empty">Nothing recorded yet.</div>}
       </section>

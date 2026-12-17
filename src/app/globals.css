@@ -361,8 +361,47 @@ details.panel > summary { cursor: pointer; font-weight: 700 }
   @keyframes blink { 50% { opacity: .35 } }
 }
 @media (prefers-reduced-motion: reduce) { .wrap, .welcome h2 { animation: none } }
+
+/* ---------- two-factor sign-in ---------- */
+input.otp { font: 700 22px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .3em; text-align: center; padding: 14px }
+.setup-steps { margin: 0; padding-left: 20px; list-style: decimal; font-size: 14px }
+.setup-steps li + li { margin-top: 12px }
+.setup-steps li::marker { font-weight: 800; color: var(--ledger-2) }
+.setup-steps li > .hint { display: block; margin-top: 8px }
+.setup-steps .qr { display: block; margin: 12px 0 4px; width: 180px; height: 180px; border-radius: 12px; background: #fff; padding: 6px; border: 1px solid var(--rule) }
+code.key { font: 700 13px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .05em; background: var(--sheet-2); padding: 2px 6px; border-radius: 6px; word-break: break-all }
+.codes-box { display: flex; flex-direction: column; gap: 14px; padding: 16px; border: 1px dashed var(--gold); border-radius: 16px; background: var(--sheet-2) }
+.codes { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px }
+.codes code { display: block; text-align: center; font: 700 15px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .08em; padding: 10px 6px; background: var(--sheet); border: 1px solid var(--rule); border-radius: 10px }
+.status-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: var(--sheet-2); color: var(--muted) }
+.status-pill.on { background: rgba(82, 183, 136, .15); color: var(--ledger-2) }
+
+
+/* ---------- reports ---------- */
+.report-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px }
+.report-card { display: flex; align-items: center; gap: 16px; padding: 20px; background: var(--sheet); border: 1px solid var(--rule); border-radius: 24px; box-shadow: var(--shadow); color: var(--ink); text-decoration: none; transition: border-color .2s, transform .2s }
+.report-card:hover { border-color: var(--ledger-2); transform: translateY(-1px) }
+.report-card .ico { flex: none; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 14px; background: var(--ledger-soft); color: var(--ledger-2) }
+.report-card .ico svg { width: 24px; height: 24px }
+.report-card b { display: block; font-size: 16px; color: var(--ink-strong) }
+.report-card small { display: block; color: var(--muted); font-size: 13px; line-height: 1.45; margin-top: 4px }
+.report-card .go { flex: none; margin-left: auto; color: var(--muted); width: 18px }
+.report .back { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); text-decoration: none; margin-bottom: 6px; font-weight: 600 }
+.report-check { padding: 16px 18px 0 }
+table.statement td, table.statement th { font-variant-numeric: tabular-nums }
+table.statement tr.st-heading th { text-align: left; background: transparent; color: var(--ink-strong); font-size: 12px; letter-spacing: .1em; text-transform: uppercase; padding-top: 18px; border-bottom: 1px solid var(--rule) }
+table.statement tr.st-line td:first-child { padding-left: 26px }
+table.statement .code { display: inline-block; min-width: 46px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums }
+table.statement tr.st-subtotal td { font-weight: 700; border-top: 1px solid var(--rule) }
+table.statement tr.st-total td { font-weight: 800; color: var(--ink-strong); border-top: 2px solid var(--ink-strong); border-bottom: 2px solid var(--rule); background: var(--sheet-2) }
+.report-notes { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; display: flex; flex-direction: column; gap: 4px }
+.print-only { display: none }
+
 @media print {
   .sidebar, .topbar-m, .welcome, .backdrop, .cookie, .no-print { display: none !important }
   .workspace { padding: 0 }
   .doc { box-shadow: none; border: 0 }
+  .print-only { display: block }
+  .report .panel { box-shadow: none; border: 0 }
+  table.statement tr.st-total td { background: transparent }
 }
