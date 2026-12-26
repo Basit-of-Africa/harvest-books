@@ -31,7 +31,7 @@ export default async function EmployeePage({ params, searchParams }: { params: P
     <label className="f" htmlFor={k}>{label}<input id={k} name={k} inputMode="decimal" placeholder="0" defaultValue={num(k)} required={required} />{hint && <span className="hint">{hint}</span>}</label>);
   /** Sealed fields: never put the saved value back in the page; show only its last characters. */
   const S = ({ k, label, hint, ...rest }: { k: keyof typeof sec; label: string; hint?: string; [x: string]: unknown }) => (
-    <label className="f" htmlFor={k}>{label}<input id={k} name={k} autoComplete="off" placeholder={sec[k] ? `Saved, ${masked(sec[k])}; type to replace` : ""} {...rest} />{hint && <span className="hint">{hint}</span>}</label>);
+    <label className="f" htmlFor={k}>{label}<input id={k} name={k} autoComplete="off" placeholder={sec[k] ? `Saved ${masked(sec[k])}` : ""} title={sec[k] ? "Saved. Type a new value to replace it." : undefined} {...rest} />{hint && <span className="hint">{hint}</span>}</label>);
   return (
     <div className="wrap">
       <div className="head"><div className="titles"><Link className="small" href="/payroll/employees">Back to employees</Link><h1>{e ? e.name : "Add employee"}</h1>

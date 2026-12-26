@@ -2,10 +2,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Download, FileSpreadsheet, Mail } from "lucide-react";
 import { can, requireBusiness } from "@/lib/auth";
-import { fmtDate, money } from "@/lib/format";
+import { fmtDate, money, toNum } from "@/lib/format";
 import { mailConfigured } from "@/lib/mail";
 import { payeDueDate, pensionDueDate, periodLabel, runTotals } from "@/lib/payroll-math";
-import { getRun, REMIT, REMIT_KINDS, runLines, runPayments, type Line, type RemitKind } from "@/lib/payroll";
+import { getRun, listEmployees, readSensitive, REMIT, REMIT_KINDS, runLines, runPayments, type Line, type RemitKind } from "@/lib/payroll";
 import { db } from "@/db";
 import { Flash } from "@/components/Flash";
 import { SubmitButton } from "@/components/SubmitButton";
@@ -24,7 +24,14 @@ export default async function RunPage({ params, searchParams }: { params: Promis
   const sp = await searchParams;
   const run = await getRun(ctx.business.id, id);
   if (!run) notFound();
-  const [lines, pays] = await Promise.all([runLines(ctx.business.id, run.id), runPayments(db, ctx.business.id, run.id)]);
+  const [lines, pays, staff] = await Promise.all([runLines(ctx.business.id, run.id), runPayments(db, ctx.business.id, run.id), listEmployees(ctx.business.id)]);
+  // Records the remittance schedules need. Missing ones don't block approval, but the authorities will ask for them.
+  const byId = new Map(staff.map((e) => [e.id, e]));
+  const gaps = lines.map((l) => {
+    const e = byId.get(l.employeeId); const s = e ? readSensitive(e) : {};
+    const miss = [!l.taxState && "state of residence", toNum(l.paye) > 0 && !s.tin && "TIN", l.pensionOn && !s.rsaPin && "RSA PIN", l.pensionOn && !s.pfa && "pension administrator", toNum(l.nhf) > 0 && !s.nhfNumber && "NHF number", !s.accountNumber && "bank account"].filter(Boolean) as string[];
+    return { l, miss };
+  }).filter((g) => g.miss.length);
   const t = runTotals(lines);
   const draft = run.status === "draft";
   const label = periodLabel(run.period);
@@ -70,6 +77,11 @@ export default async function RunPage({ params, searchParams }: { params: Promis
         <section className="panel">
           <div className="panel-h"><h2>Check and approve</h2></div>
           <p className="small muted" style={{ marginTop: 0 }}>Each line is worked out from the employee&apos;s record. Add bonuses, overtime or deductions with <b>Adjust</b>. If you change an employee&apos;s salary or the rates, refresh to pull the change in. Approving posts the payroll to your books; nothing is paid until you record it below.</p>
+          {gaps.length > 0 && (
+            <div className="note warn"><b>Missing details for the remittance schedules</b>
+              <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>{gaps.map((g) => <li key={g.l.id}><Link href={`/payroll/employees/${g.l.employeeId}`}>{g.l.name}</Link>: {g.miss.join(", ")}</li>)}</ul>
+              <span className="small">You can still approve; add them before you send the schedules.</span></div>
+          )}
           <div className="row end" style={{ gap: 8 }}>
             <form action={removeRun}><H /><ConfirmButton confirmLabel="Confirm delete">Delete draft</ConfirmButton></form>
             <form action={runAction}><H /><input type="hidden" name="op" value="refresh" /><SubmitButton className="" pendingLabel="Refreshing…">Refresh from employee records</SubmitButton></form>

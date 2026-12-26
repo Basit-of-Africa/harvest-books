@@ -1,4 +1,5 @@
 import "server-only";
+import { readSensitive } from "./payroll";
 import { and, desc, eq, inArray, isNotNull, lt, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { APP_NAME, POLICY_VERSION } from "@/lib/brand";
@@ -50,6 +51,11 @@ export async function exportBusinessData(businessId: string) {
       pettyCash: await by(schema.pettyCash), inventory: await by(schema.inventory), payroll: await by(schema.payroll),
       assets: await by(schema.assets), debtorsAndCreditors: await by(schema.parties),
       bankStatements: await by(schema.bankStatements), bankStatementLines: await by(schema.bankLines), bankReconciliations: await by(schema.bankReconciliations), onlinePayments: await by(schema.payments), paymentReminders: await by(schema.invoiceReminders),
+    },
+    // Staff records are the business's own; identifiers and bank details are decrypted so they can move to another system.
+    staffPayroll: {
+      employees: (await by<typeof schema.employees.$inferSelect>(schema.employees)).map(({ sensitive, ...e }) => ({ ...e, ...readSensitive({ sensitive }) })),
+      payrolls: await by(schema.payrollRuns), payrollLines: await by(schema.payrollLines),
     },
     customers: await by(schema.customers),
     items: await by(schema.items),

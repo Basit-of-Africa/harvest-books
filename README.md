@@ -16,6 +16,7 @@ Bookkeeping and NRS e-invoicing for Nigerian agribusinesses. Built on the *Simpl
 | **NRS e-invoicing** | B2B, B2G and B2C invoices, credit notes and debit notes. Required-field checks, IRN generation, the NRS JSON payload, validation and signing through a pluggable provider, transmission, payment-status updates, a call log, and posting into the books. |
 | **Invoice PDF and email** | Branded A4 PDF with the NRS seal (QR code, IRN, CSID), emailed to the customer over SMTP. |
 | **Online payments** | A private payment link for each signed invoice, in the email and on the PDF (with a QR code). Customers pay by card, bank transfer or USSD through the business's own Paystack or Flutterwave account. Payments are confirmed with the provider server-to-server (webhook plus a check on return) and post automatically: the receipt against the debtor, and the provider's fee to bank charges. Test mode simulates payments without keys. |
+| **Staff payroll** | Employees with salary, allowances, reliefs, pension and NHF. Monthly payrolls work out PAYE under the Nigeria Tax Act 2025 (0% on the first ₦800,000 up to 25%, rent relief, minimum wage exemption), pension (8% + 10%), NHF (2.5%) and NSITF (1%); one-off pay is taxed at the margin. Approving posts to the books, net pay and each remittance are recorded as paid, and payslips (PDF, with year to date) and CSV schedules (PAYE by state, pension by PFA, NHF, bank list) are ready to download or email. Owners and accountants only. |
 | **Payment reminders** | Emailed automatically each morning for signed, unpaid invoices, on the days the business chooses (from 7 days before to 60 days after the due date). Each one shows the amount still owed, bank details and the payment link, with the PDF attached, and the tone firms up as the invoice gets later. Never two within two days, no backlog when switched on for old invoices, pause per invoice, or send one by hand. |
 | **Logins and roles** | Email and password accounts. Several businesses per person. Owner, accountant and viewer roles. Invitations by link or email. |
 | **Security** | Two-factor sign-in with an authenticator app (TOTP) and single-use recovery codes, which an owner can require for the whole team. Rate-limited sign-in with lockout, 12-character password policy, `__Host-` session cookies with idle and absolute timeouts, remote sign-out, a nonce-based Content Security Policy and other security headers, SSRF guard on NRS URLs, CSV formula-injection protection, and an audit log. |
@@ -109,6 +110,16 @@ Signed invoices are locked. Corrections go through a credit note that references
 A payment that comes back for less than the amount asked for, or in another currency, is not recorded: it is marked **Check** on the invoice for you to look at. `APP_URL` must be set, because links are built from it.
 
 **Settlement:** Paystack and Flutterwave pay out to your bank in batches, net of fees, a day or so later. Each customer payment is recorded in the cash book on the day it's made, so in bank reconciliation one settlement on your statement covers several cash book lines; match them by hand.
+
+## Staff payroll
+
+1. In **Staff payroll → Employees**, add each employee with monthly basic, housing, transport and other allowances, annual rent (for rent relief), and their TIN, RSA PIN, PFA, NHF number and bank account. Identifiers and bank details are encrypted.
+2. Choose **Start payroll** for a month. Lines are worked out from employee records; use **Adjust** for bonuses, overtime or deductions after tax, and **Refresh** to pull in salary or rate changes.
+3. **Approve and post** writes one journal: salaries, employer pension and NSITF as expenses; PAYE, pension, NHF, NSITF, other deductions and net pay as liabilities (accounts 2300 to 2350, added automatically).
+4. Record **net salaries** and each **remittance** as paid. Each becomes a cash book line against its liability, so it shows up in bank reconciliation. PAYE is due by the 10th of the next month and pension within 7 working days of payday (the date shown doesn't allow for public holidays).
+5. Download payslips and the CSV schedules for each state revenue service, PFA and the FMBN, or email payslips to staff.
+
+Rates (pension, NHF, NSITF, minimum wage) are in **Rates** on the payroll page. PAYE bands and rent relief are fixed in `src/lib/payroll-math.ts`. Not covered yet: ITF (1% of annual payroll for larger employers), annual returns (Form H1), and benefits in kind. The day-rate wages book stays for casual workers paid by the day.
 
 ## Payment reminders
 

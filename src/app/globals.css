@@ -548,3 +548,7 @@ td.act .adjust { text-align: left }
 .payrows li { grid-template-columns: minmax(0, 1fr) auto }
 .payrows li > div.r { flex-direction: row; align-items: center; gap: 8px }
 .payrows .payform { grid-column: 1 / -1 }
+@media (max-width: 767px) {
+  .payrows li { grid-template-columns: minmax(0, 1fr) }
+  .payrows li > div.r { justify-content: flex-start; flex-wrap: wrap }
+}
