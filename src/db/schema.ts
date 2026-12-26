@@ -24,6 +24,13 @@ export const users = pgTable("users", {
   /** Consecutive failed sign-ins and the lockout they trigger. */
   failedLogins: integer("failed_logins").notNull().default(0),
   lockedUntil: timestamp("locked_until", { withTimezone: true }),
+  /** Two-factor sign-in (TOTP). Secrets are AES-GCM sealed; recovery codes are stored only as SHA-256 hashes. */
+  totpSecret: text("totp_secret").notNull().default(""),
+  totpPending: text("totp_pending").notNull().default(""),
+  totpEnabledAt: timestamp("totp_enabled_at", { withTimezone: true }),
+  /** Time step of the last accepted code, so a code can't be used twice. */
+  totpLastStep: integer("totp_last_step").notNull().default(0),
+  recoveryCodes: jsonb("recovery_codes").$type<string[]>().notNull().default([]),
   createdAt: created(),
 }, (t) => [uniqueIndex("users_email_idx").on(t.email)]);
 
@@ -58,6 +65,11 @@ export const businesses = pgTable("businesses", {
   /* NRS connection: provider name plus AES-GCM encrypted JSON of credentials */
   nrsProvider: text("nrs_provider").notNull().default("sandbox"),
   nrsCredentials: text("nrs_credentials").notNull().default(""),
+  /* Online payments: none | sandbox | paystack | flutterwave, plus AES-GCM encrypted JSON of keys */
+  payProvider: text("pay_provider").notNull().default("none"),
+  payCredentials: text("pay_credentials").notNull().default(""),
+  /** When on, every member must use two-factor sign-in to open this business. */
+  require2fa: boolean("require_2fa").notNull().default(false),
   createdAt: created(),
 });
 
@@ -80,6 +92,15 @@ export const sessions = pgTable("sessions", {
   ipHash: text("ip_hash").notNull().default(""),
   createdAt: created(),
 }, (t) => [index("sessions_user_idx").on(t.userId), index("sessions_exp_idx").on(t.expiresAt)]);
+
+/** A password check passed and the second factor is still owed. The cookie holds the token; only its hash is stored. */
+export const loginChallenges = pgTable("login_challenges", {
+  id: text("id").primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  attempts: integer("attempts").notNull().default(0),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: created(),
+}, (t) => [index("login_challenges_user_idx").on(t.userId)]);
 
 /** Sign-in and sign-up attempts, keyed by a hash of the email or IP, for rate limiting. Purged after a day. */
 export const authAttempts = pgTable("auth_attempts", {
@@ -239,6 +260,64 @@ export const parties = pgTable("parties", {
   accountId: uuid("account_id").references(() => accounts.id),
 });
 
+/* ---------- bank reconciliation ---------- */
+
+/** One imported bank statement file. */
+export const bankStatements = pgTable("bank_statements", {
+  id: id(),
+  businessId: biz(),
+  filename: text("filename").notNull().default(""),
+  fromDate: date("from_date"),
+  toDate: date("to_date"),
+  lineCount: integer("line_count").notNull().default(0),
+  skipped: integer("skipped").notNull().default(0),
+  importedBy: uuid("imported_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: created(),
+});
+
+/** A line from a bank statement. Amount is signed: positive money in, negative money out. */
+export const bankLines = pgTable("bank_lines", {
+  id: id(),
+  businessId: biz(),
+  statementId: uuid("statement_id").notNull().references(() => bankStatements.id, { onDelete: "cascade" }),
+  date: date("date").notNull(),
+  description: text("description").notNull().default(""),
+  reference: text("reference").notNull().default(""),
+  amount: money("amount").notNull(),
+  /** Running balance from the statement, when it has one. */
+  balance: money("balance"),
+  /** Position in the file, to keep the bank's order within a day. */
+  seq: integer("seq").notNull().default(0),
+  /** Hash of date, amount, text and occurrence, so overlapping statements don't import twice. */
+  fingerprint: text("fingerprint").notNull(),
+  cashEntryId: uuid("cash_entry_id").references(() => cashEntries.id, { onDelete: "set null" }),
+  /** The record that generated the matched cash line, so the match survives that line being rewritten. */
+  matchedSourceType: text("matched_source_type"),
+  matchedSourceId: text("matched_source_id"),
+  ignored: boolean("ignored").notNull().default(false),
+  matchedBy: uuid("matched_by").references(() => users.id, { onDelete: "set null" }),
+  matchedAt: timestamp("matched_at", { withTimezone: true }),
+  createdAt: created(),
+}, (t) => [
+  uniqueIndex("bank_lines_fp_idx").on(t.businessId, t.fingerprint),
+  uniqueIndex("bank_lines_cash_idx").on(t.cashEntryId),
+  index("bank_lines_date_idx").on(t.businessId, t.date),
+]);
+
+/** A finished reconciliation: the statement and the cash book agreed at this date. */
+export const bankReconciliations = pgTable("bank_reconciliations", {
+  id: id(),
+  businessId: biz(),
+  asAt: date("as_at").notNull(),
+  statementBalance: money("statement_balance").notNull(),
+  bookBalance: money("book_balance").notNull(),
+  depositsInTransit: money("deposits_in_transit").notNull().default(0),
+  unpresentedPayments: money("unpresented_payments").notNull().default(0),
+  notes: text("notes").notNull().default(""),
+  completedBy: uuid("completed_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: created(),
+}, (t) => [index("bank_rec_biz_idx").on(t.businessId, t.asAt)]);
+
 /* ---------- invoicing ---------- */
 export const customers = pgTable("customers", {
   id: id(),
@@ -307,11 +386,37 @@ export const invoices = pgTable("invoices", {
   nrsTransmittedAt: timestamp("nrs_transmitted_at", { withTimezone: true }),
   postedAt: timestamp("posted_at", { withTimezone: true }),
   emailedAt: timestamp("emailed_at", { withTimezone: true }),
+  /** Unguessable token in the public payment link; empty when the link is off. */
+  payToken: text("pay_token"),
   example: boolean("example").notNull().default(false),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: created(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [uniqueIndex("invoices_number_idx").on(t.businessId, t.number), index("invoices_date_idx").on(t.businessId, t.issueDate)]);
+}, (t) => [uniqueIndex("invoices_number_idx").on(t.businessId, t.number), index("invoices_date_idx").on(t.businessId, t.issueDate), uniqueIndex("invoices_pay_token_idx").on(t.payToken)]);
+
+/**
+ * Online payment attempts against an invoice. A row is created when the customer starts checkout and is
+ * marked paid only after the provider confirms it in a server-to-server check, never from browser data alone.
+ * No card details are stored: only amounts, the channel (card, transfer, USSD) and the provider's reference.
+ */
+export const payments = pgTable("payments", {
+  id: id(),
+  businessId: biz(),
+  invoiceId: uuid("invoice_id").references(() => invoices.id, { onDelete: "set null" }),
+  provider: text("provider").notNull(), // sandbox | paystack | flutterwave
+  reference: text("reference").notNull(),
+  status: text("status").notNull().default("pending"), // pending | paid | failed | review
+  amount: money("amount").notNull(), // amount asked for, in naira
+  paidAmount: money("paid_amount"),
+  fee: money("fee").notNull().default(0),
+  currency: text("currency").notNull().default("NGN"),
+  channel: text("channel").notNull().default(""),
+  payerEmail: text("payer_email").notNull().default(""),
+  note: text("note").notNull().default(""),
+  paidAt: timestamp("paid_at", { withTimezone: true }),
+  recordedAt: timestamp("recorded_at", { withTimezone: true }),
+  createdAt: created(),
+}, (t) => [uniqueIndex("payments_reference_idx").on(t.provider, t.reference), index("payments_invoice_idx").on(t.businessId, t.invoiceId)]);
 
 export const nrsLogs = pgTable("nrs_logs", {
   id: id(),

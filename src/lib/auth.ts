@@ -48,7 +48,8 @@ export async function endSession() {
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
   if (token) await db.delete(schema.sessions).where(eq(schema.sessions.id, sha256(token)));
-  jar.delete(SESSION_COOKIE);
+  // Browsers ignore a deletion of a __Host- cookie unless it carries the same Secure and Path attributes.
+  jar.set(SESSION_COOKIE, "", { httpOnly: true, sameSite: "lax", secure: PROD, path: "/", maxAge: 0 });
 }
 
 /** Signs a person out everywhere except, optionally, the current session (after a password change, or on request). */
@@ -60,7 +61,7 @@ export async function revokeSessions(userId: string, keepSessionId?: string) {
 
 export type Ctx = {
   sessionId: string;
-  user: { id: string; email: string; name: string; termsVersion: string };
+  user: { id: string; email: string; name: string; termsVersion: string; mfa: boolean };
   business: typeof schema.businesses.$inferSelect | null;
   role: Role | null;
   memberships: { businessId: string; name: string; role: Role }[];
@@ -95,7 +96,7 @@ export const getCtx = cache(async (): Promise<Ctx | null> => {
   }
   return {
     sessionId: sid,
-    user: { id: row.u.id, email: row.u.email, name: row.u.name, termsVersion: row.u.termsVersion },
+    user: { id: row.u.id, email: row.u.email, name: row.u.name, termsVersion: row.u.termsVersion, mfa: !!row.u.totpEnabledAt },
     business: business ?? null,
     role: (active?.role as Role) ?? null,
     memberships: ms.map((m) => ({ ...m, role: m.role as Role })),
@@ -114,6 +115,8 @@ export async function requireBusiness(min: Role = "viewer") {
   const ctx = await getCtx();
   if (!ctx) redirect("/login");
   if (!ctx.business || !ctx.role) redirect("/onboarding");
+  // The owner can require two-factor sign-in for everyone in the business. Enforced here so pages, actions and downloads all obey it.
+  if (ctx.business.require2fa && !ctx.user.mfa) redirect("/two-factor?required=1");
   if (RANK[ctx.role] < RANK[min]) {
     throw new Error(min === "owner" ? "Only the business owner can do this." : "Your role is view-only. Ask the owner for accountant access.");
   }

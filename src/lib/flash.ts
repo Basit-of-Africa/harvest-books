@@ -3,12 +3,14 @@ import { publicMessage } from "@/lib/security";
 
 /** Redirect back with a one-line message the page shows at the top. */
 export function back(path: string, kind: "ok" | "err", message: string, extra: Record<string, string> = {}): never {
-  const [base, q = ""] = path.split("?");
+  // Keep a #section at the end: a query written after it would be part of the fragment and never reach the page.
+  const [beforeHash, hash = ""] = path.split("#");
+  const [base, q = ""] = beforeHash.split("?");
   const p = new URLSearchParams(q);
   p.delete("ok"); p.delete("err");
   p.set(kind, message);
   for (const [k, v] of Object.entries(extra)) p.set(k, v);
-  redirect(`${base}?${p.toString()}`);
+  redirect(`${base}?${p.toString()}${hash ? `#${hash}` : ""}`);
 }
 
 export const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();

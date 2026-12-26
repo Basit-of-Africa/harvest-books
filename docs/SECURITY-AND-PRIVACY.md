@@ -20,6 +20,10 @@ The processor terms are in `/terms#dpa`. They cover acting only on instructions,
 - Rate limits are stored in the database, so they hold across serverless instances: 5 failed sign-ins per email in 15 minutes locks that email, 30 attempts per network in 15 minutes are allowed, and 10 sign-ups per network per hour. The email limit applies whether or not the account exists. Unknown emails are checked against a dummy bcrypt hash, so response timing doesn't reveal which accounts exist.
 - The session cookie is `__Host-ft_session`, with HttpOnly, Secure, SameSite=Lax and Path=/. It holds a random 256-bit token, and only its SHA-256 is stored.
 - Sessions end after 12 hours idle and 14 days in any case. A fresh token is issued at every sign-in.
+- **Two-factor sign-in** (`src/lib/totp.ts`, `src/lib/mfa.ts`): time-based codes from an authenticator app (RFC 6238, 6 digits, 30 seconds, one step of clock drift). The key is a 160-bit random secret sealed with AES-256-GCM; it only becomes active after the person enters a working code. Each code works once (the last accepted time step is stored and updated conditionally, so two racing requests can't both use it).
+  - After the password, a 10-minute challenge is stored (only the SHA-256 of its token) and its token sits in an HttpOnly cookie limited to `/login`. No session exists until the code is right. 5 wrong codes end the challenge; 10 per person in 15 minutes block further tries across challenges.
+  - Ten single-use recovery codes (50 random bits each) are shown once and stored only as SHA-256 hashes. Using one is logged and the person is told how many are left. New codes need a current code. Turning two-factor off needs the password and a code.
+  - Turning it on signs out every other device. An owner can require it for a whole business; `requireBusiness` enforces this for every page, action and download, and members can't turn it off while they belong to such a business.
 - A password change signs out every other device. People can see their devices and sign them out remotely on `/account`.
 - Server actions get Next.js's built-in Origin check against CSRF. `serverActions.allowedOrigins` is pinned to `APP_URL`.
 
@@ -37,6 +41,14 @@ The processor terms are in `/terms#dpa`. They cover acting only on instructions,
 - NRS API keys are encrypted with AES-256-GCM using `ENCRYPTION_KEY`, are never sent to the browser, and are redacted from the NRS call log.
 - SSRF guard (`src/lib/net.ts`): NRS and APP URLs must use https and resolve only to public addresses. This is checked when settings are saved and again before each call, and redirects are refused.
 - CSV exports prefix cells starting with `= + - @` (formula injection).
+- Bank statement imports: the browser preview is for display only. The server re-reads the raw CSV (capped at 900 KB and 5,000 lines) with the column choice rebuilt from known keys and bounded integers. Statement lines are business records (they can name customers and suppliers), are included in the business archive and are deleted with the business.
+- Online payments (`src/lib/payments/`):
+  - Payment links use 192-bit random tokens, can be turned off at any time, and only work for signed, unpaid invoices. The public page shows only the business name, invoice number, dates and amounts, never the customer's details. It is `no-store`, `noindex` and `no-referrer`, and only it may submit forms to the two checkout hosts (CSP `form-action`).
+  - A payment counts only after a server-to-server check with the provider (`verify`); the reference, currency (NGN) and amount must match what was asked for. Browser return parameters are never trusted.
+  - Webhooks are matched to a payment by reference, then checked with that business's keys: Paystack by HMAC-SHA512 over the raw body, Flutterwave by the secret hash, both compared in constant time. Bodies over 64 KB are refused.
+  - Recording is idempotent: the payment and invoice rows are locked, so a webhook and a customer return arriving together post once.
+  - Checkout attempts are rate-limited per IP and per link; re-checks from the return page are capped per payment.
+  - Secret keys are encrypted like NRS keys, shown only by their last four characters, never exported, and dropped when the provider is changed. Card details never touch FarmTrace: customers pay on the provider's page.
 - Logo uploads are checked by their file signature (PNG or JPEG), not by the type the browser declares, and are capped at 150 KB.
 - Database errors are replaced with plain messages before they reach the screen (`publicMessage`), so SQL and table names don't leak.
 - IP addresses are stored only as keyed HMAC hashes (data minimisation).
@@ -79,7 +91,7 @@ The clean-up runs daily through Vercel Cron (`vercel.json`, which calls `/api/cr
 1. **NDPC registration.** Work out whether you are a data controller or processor of major importance under the NDPA and GAID, and if so register with the Nigeria Data Protection Commission and pay the fee. Put the number in `NDPC_REGISTRATION`.
 2. **Data Protection Officer.** Appoint a DPO. Point `PRIVACY_EMAIL` at a monitored inbox.
 3. **Compliance audit returns.** Where they apply to you, file annual audit returns with the NDPC through a licensed DPCO.
-4. **Data processing agreements.** Sign the DPAs with Vercel and Neon, and with your SMTP provider. Keep the list of sub-processors in `/privacy` up to date.
+4. **Data processing agreements.** Sign the DPAs with Vercel and Neon, and with your SMTP provider. Businesses that turn on online payments contract with Paystack or Flutterwave directly; they are the business's own processors, named in `/privacy`. Keep the list of sub-processors in `/privacy` up to date.
 5. **Cross-border transfers.** Choose the Neon region on purpose and set `DATA_REGION`. Document the transfer basis: adequacy, or standard contractual clauses or another safeguard the NDPA accepts. For EU users, use the EU SCCs, plus the UK Addendum for UK users.
 6. **DPIA.** Run a data protection impact assessment. Payroll and customer data processed at scale may need one.
 7. **Breach response.** Write a short plan: who decides, how to contain a breach, notifying the NDPC within 72 hours, notifying affected businesses and people, and keeping a record. The Terms promise businesses notice within 48 hours.
@@ -89,7 +101,7 @@ The clean-up runs daily through Vercel Cron (`vercel.json`, which calls `/api/cr
 11. **Staff training.** Anyone with production database access should be trained and bound by confidentiality. Keep that access to a minimum.
 
 ## Ideas for later
-- Two-factor authentication (TOTP or passkeys) for owners.
+- Passkeys (WebAuthn) as a second factor or a password replacement.
 - Email verification at sign-up, and self-service password reset by email.
 - Field-level encryption for bank details and staff pay.
 - Alerting on lockouts and unusual exports.

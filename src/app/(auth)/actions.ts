@@ -6,6 +6,7 @@ import { dummyHash, endSession, getCtx, hashPassword, sha256, startSession, veri
 import { seedChart } from "@/lib/accounts";
 import { back, str } from "@/lib/flash";
 import { POLICY_VERSION } from "@/lib/brand";
+import { checkSecondFactor, currentChallenge, endChallenge, MFA_LIMITS, startChallenge } from "@/lib/mfa";
 import { LIMITS, audit, countRecent, ipHash, keyedHash, passwordProblem, recordAttempt } from "@/lib/security";
 
 const emailOk = (e: string) => e.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e);
@@ -81,11 +82,52 @@ export async function signIn(fd: FormData) {
   }
   await db.delete(schema.authAttempts).where(eq(schema.authAttempts.key, emailKey));
   await db.update(schema.users).set({ failedLogins: 0, lockedUntil: null }).where(eq(schema.users.id, u.id));
-  const [m] = await db.select({ b: schema.memberships.businessId }).from(schema.memberships).where(eq(schema.memberships.userId, u.id)).limit(1);
+  if (u.totpEnabledAt) {
+    // Password is right; the session waits for the code from the authenticator app.
+    await startChallenge(u.id);
+    redirect("/login/verify");
+  }
+  const businessId = await finishSignIn(u.id);
+  redirect(businessId ? "/dashboard" : "/onboarding");
+}
+
+/** Creates the session once every factor has been checked. */
+async function finishSignIn(userId: string, meta: Record<string, unknown> = {}) {
+  const [m] = await db.select({ b: schema.memberships.businessId }).from(schema.memberships).where(eq(schema.memberships.userId, userId)).limit(1);
   await endSession(); // never reuse a session token from before sign-in
-  await startSession(u.id, m?.b ?? null);
-  await audit({ action: "auth.signin", userId: u.id, businessId: m?.b ?? null });
-  redirect(m ? "/dashboard" : "/onboarding");
+  await startSession(userId, m?.b ?? null);
+  await audit({ action: "auth.signin", userId, businessId: m?.b ?? null, meta });
+  return m?.b ?? null;
+}
+
+/** Second step of sign-in: a code from the authenticator app, or a recovery code. */
+export async function verifySignIn(fd: FormData) {
+  const ch = await currentChallenge();
+  if (!ch) { await endChallenge(); back("/login", "err", "That sign-in has expired. Enter your password again."); }
+  const [bumped] = await db.update(schema.loginChallenges).set({ attempts: ch.c.attempts + 1 })
+    .where(and(eq(schema.loginChallenges.id, ch.c.id), eq(schema.loginChallenges.attempts, ch.c.attempts))).returning({ attempts: schema.loginChallenges.attempts });
+  if (!bumped || bumped.attempts > MFA_LIMITS.perChallenge) {
+    await endChallenge(ch.c.id);
+    back("/login", "err", "Too many wrong codes. Enter your password again.");
+  }
+  const r = await checkSecondFactor(ch.u.id, str(fd, "code"));
+  if (!r.ok) {
+    if (r.reason === "limit") { await endChallenge(ch.c.id); back("/login", "err", `Too many wrong codes. Wait ${MFA_LIMITS.windowMinutes} minutes and try again.`); }
+    await audit({ action: "auth.mfa_failed", userId: ch.u.id });
+    back("/login/verify", "err", "That code is not right. Check the time on your phone is set automatically, or use a recovery code.");
+  }
+  await endChallenge(ch.c.id);
+  const businessId = await finishSignIn(ch.u.id, { factor: r.method });
+  if (r.method === "recovery") {
+    await audit({ action: "auth.recovery_used", userId: ch.u.id, meta: { left: r.left } });
+    back("/account", r.left <= 3 ? "err" : "ok", `You signed in with a recovery code. ${r.left} left. ${r.left <= 3 ? "Make new codes now so you don't get locked out." : "Each code works once."}`);
+  }
+  redirect(businessId ? "/dashboard" : "/onboarding");
+}
+
+export async function cancelSignIn() {
+  await endChallenge();
+  redirect("/login");
 }
 
 export async function signOut() {

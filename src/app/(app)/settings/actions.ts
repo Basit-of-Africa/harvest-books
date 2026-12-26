@@ -8,6 +8,8 @@ import { toNum } from "@/lib/format";
 import { audit } from "@/lib/security";
 import { assertPublicHttpsUrl } from "@/lib/net";
 import { decryptCredentials, encryptCredentials, PROVIDERS, type NrsCredentials } from "@/lib/nrs/providers";
+import { PAY_PROVIDERS } from "@/lib/payments/providers";
+import { readPayCredentials, sealPayCredentials } from "@/lib/payments/service";
 
 const TEXT = ["name", "tin", "description", "email", "phone", "street", "city", "state", "postalCode", "nrsBusinessId", "nrsServiceId", "codeInvoice", "codeCredit", "codeDebit", "bankDetails", "terms"] as const;
 
@@ -69,6 +71,43 @@ export async function clearNrsSecrets() {
   await audit({ action: "nrs.credentials_cleared", userId: ctx.user.id, businessId: ctx.business.id });
   revalidatePath("/", "layout");
   back("/settings", "ok", "NRS credentials removed. The sandbox is active.");
+}
+
+const KEY_FORMAT: Record<string, [RegExp, string]> = {
+  paystack: [/^sk_(test|live)_[A-Za-z0-9]{20,80}$/, "A Paystack secret key starts with sk_live_ or sk_test_. Find it in Paystack under Settings, API Keys & Webhooks."],
+  flutterwave: [/^FLWSECK(_TEST)?-[A-Za-z0-9]{20,80}-X$/, "A Flutterwave secret key starts with FLWSECK- or FLWSECK_TEST- and ends in -X. Find it in Flutterwave under Settings, API Keys."],
+};
+
+export async function savePayments(fd: FormData) {
+  const ctx = await requireBusiness("owner");
+  const provider = str(fd, "payProvider");
+  if (!PAY_PROVIDERS.some((p) => p.id === provider)) back("/settings#payments", "err", "Choose how customers pay.");
+  const cur = readPayCredentials(ctx.business);
+  const switching = provider !== ctx.business.payProvider;
+  // Keys belong to one provider: switching provider starts with empty keys rather than sending one provider's key to another.
+  const next = switching ? {} : { ...cur };
+  const key = str(fd, "secretKey"), hash = str(fd, "webhookHash");
+  if (key) next.secretKey = key;
+  if (hash) { if (hash.length < 16 || hash.length > 128) back("/settings#payments", "err", "Make the Flutterwave secret hash 16 to 128 characters long."); next.webhookHash = hash; }
+  if (provider === "paystack" || provider === "flutterwave") {
+    const [re, msg] = KEY_FORMAT[provider];
+    if (!next.secretKey) back("/settings#payments", "err", `Add your ${provider === "paystack" ? "Paystack" : "Flutterwave"} secret key.`);
+    if (!re.test(next.secretKey!)) back("/settings#payments", "err", msg);
+    if (provider === "flutterwave" && !next.webhookHash) back("/settings#payments", "err", "Add the secret hash you set in Flutterwave's webhook settings, so payment notifications can be checked.");
+  }
+  const keep = provider === "paystack" || provider === "flutterwave";
+  await db.update(schema.businesses).set({ payProvider: provider, payCredentials: keep ? sealPayCredentials(next) : "" }).where(eq(schema.businesses.id, ctx.business.id));
+  await audit({ action: "payment.settings_saved", userId: ctx.user.id, businessId: ctx.business.id, meta: { provider, live: /_live_|^FLWSECK-/.test(next.secretKey ?? "") } });
+  revalidatePath("/", "layout");
+  back("/settings", "ok", provider === "none" ? "Online payments turned off. Existing payment links stop working." : "Payment settings saved.");
+}
+
+export async function clearPayments() {
+  const ctx = await requireBusiness("owner");
+  await db.update(schema.businesses).set({ payProvider: "none", payCredentials: "" }).where(eq(schema.businesses.id, ctx.business.id));
+  await audit({ action: "payment.settings_cleared", userId: ctx.user.id, businessId: ctx.business.id });
+  revalidatePath("/", "layout");
+  back("/settings", "ok", "Payment keys removed and online payments turned off.");
 }
 
 export async function addAccount(fd: FormData) {

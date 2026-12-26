@@ -13,6 +13,7 @@ import { mailConfigured, sendMail } from "@/lib/mail";
 import { KIND_LABEL } from "@/lib/nrs/core";
 import { removeInvoicePosting } from "@/lib/posting";
 import { audit, type AuditAction } from "@/lib/security";
+import { disablePayLink, enablePayLink, payUrl } from "@/lib/payments/service";
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const Draft = z.object({
@@ -94,6 +95,18 @@ export async function paymentAction(fd: FormData) {
   finish(inv.id, res.ok ? res.value : { ok: false, message: res.error });
 }
 
+export async function payLinkAction(fd: FormData) {
+  const { ctx, inv } = await load(fd);
+  if (str(fd, "op") === "off") {
+    await disablePayLink(ctx.business, inv, ctx.user.id);
+    revalidatePath(`/invoices/${inv.id}`);
+    back(`/invoices/${inv.id}`, "ok", "Payment link turned off. Anyone who has it can no longer pay with it.");
+  }
+  const res = await attempt(() => enablePayLink(ctx.business, inv, ctx.user.id));
+  revalidatePath(`/invoices/${inv.id}`);
+  back(`/invoices/${inv.id}`, res.ok ? "ok" : "err", res.ok ? "Payment link ready. Copy it below, or email the invoice: the link is included." : res.error);
+}
+
 export async function deleteInvoice(fd: FormData) {
   const { ctx, inv } = await load(fd);
   if (isLocked(inv) || inv.postedAt) back(`/invoices/${inv.id}`, "err", "Signed invoices are kept for your records. Issue a credit note instead.");
@@ -118,7 +131,8 @@ export async function emailInvoice(fd: FormData) {
       to, replyTo: ctx.business.email || undefined,
       subject: `${label} ${inv.number} from ${ctx.business.name}`,
       text: [`Hello ${inv.customer.name || ""},`.trim(), "", `Please find ${label.toLowerCase()} ${inv.number} attached, for a total of NGN ${toNum(inv.total).toLocaleString("en-NG", { minimumFractionDigits: 2 })}.`,
-        inv.irn ? `NRS Invoice Reference Number: ${inv.irn}` : "", inv.dueDate ? `Due date: ${inv.dueDate}` : "", "", ctx.business.bankDetails, "", `${ctx.business.name}`].filter((l) => l !== undefined).join("\n"),
+        inv.irn ? `NRS Invoice Reference Number: ${inv.irn}` : "", inv.dueDate ? `Due date: ${inv.dueDate}` : "",
+        inv.payToken && inv.paymentStatus !== "PAID" && ctx.business.payProvider !== "none" ? `\nPay online by card, bank transfer or USSD:\n${payUrl(inv.payToken)}` : "", "", ctx.business.bankDetails, "", `${ctx.business.name}`].filter((l) => l !== undefined).join("\n"),
       attachments: [{ filename: `${inv.number}.pdf`, content: Buffer.from(pdf), contentType: "application/pdf" }],
     });
     await db.update(schema.invoices).set({ emailedAt: new Date() }).where(eq(schema.invoices.id, inv.id));

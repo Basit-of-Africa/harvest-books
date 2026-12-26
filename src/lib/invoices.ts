@@ -161,10 +161,21 @@ export async function transmitWithNrs(b: Business, inv: Invoice): Promise<NrsOut
 export async function postInvoice(b: Business, inv: Invoice, userId: string): Promise<NrsOutcome> {
   if (!["signed", "transmitted"].includes(inv.nrsStatus)) return { ok: false, message: "Post an invoice after NRS signs it." };
   if (inv.postedAt) return { ok: false, message: "This invoice is already in your books." };
+  await db.transaction(async (tx) => {
+    // Re-read under a row lock so two requests can't post the same invoice twice.
+    const [cur] = await tx.select().from(schema.invoices).where(eq(schema.invoices.id, inv.id)).for("update");
+    if (!cur || cur.postedAt) return;
+    await postInvoiceTx(tx, b, cur, userId);
+  });
+  return { ok: true, message: "Posted to the sales book, debtors and journal." };
+}
+
+/** The posting itself, inside a transaction the caller holds (the invoice row should be locked). */
+export async function postInvoiceTx(tx: Tx, b: Business, inv: Invoice, userId: string | null) {
   const t = calcInvoice(inv.lines, b.vatRate);
   const sign = inv.kind === "credit" ? -1 : 1;
   const name = inv.customer.name || "Customer";
-  await db.transaction(async (tx) => {
+  {
     await removeInvoicePosting(tx, b.id, inv.id);
     await writeJournal(tx, b.id, "invoice", inv.id, inv.issueDate, `${inv.number} ${name}`, sign > 0
       ? [{ code: ACC.receivable, debit: t.total }, { code: ACC.sales, credit: t.subtotal }, { code: ACC.outputVat, credit: t.tax }]
@@ -181,10 +192,24 @@ export async function postInvoice(b: Business, inv: Invoice, userId: string): Pr
       description: sign > 0 ? `${inv.number}` : `${inv.number} credit against ${inv.refIrn}`,
       amount: sign * t.total, date: inv.issueDate, dueDate: inv.dueDate, example: inv.example,
     }).returning();
-    if (sign > 0 && toNum(inv.amountPaid) > 0) await recordPartyPayment(tx, b.id, party.id, toNum(inv.amountPaid), todayISO(), inv.number, userId);
+    if (sign > 0 && toNum(inv.amountPaid) > 0) await recordPartyPayment(tx, b.id, party.id, toNum(inv.amountPaid), todayISO(), inv.number, userId ?? undefined);
     await tx.update(schema.invoices).set({ postedAt: new Date(), updatedAt: new Date() }).where(eq(schema.invoices.id, inv.id));
-  });
-  return { ok: true, message: "Posted to the sales book, debtors and journal." };
+    return party;
+  }
+}
+
+/** Tell NRS an invoice's payment status changed (signed invoices only). Logged; never throws. */
+export async function pushPaymentStatus(b: Business, inv: Invoice): Promise<NrsOutcome> {
+  if (!["signed", "transmitted"].includes(inv.nrsStatus) || inv.nrsProvider === "manual") return { ok: true, message: "" };
+  try {
+    const p = getProvider(b.nrsProvider, b.nrsCredentials);
+    const t = Date.now();
+    const res = await p.updatePayment(inv.irn, inv.paymentStatus, inv.number);
+    await log(b, inv.id, p.id, "update_payment", res, t);
+    return res.ok ? { ok: true, message: "" } : { ok: false, message: "NRS did not accept the payment update.", errors: res.errors };
+  } catch (e) {
+    return { ok: false, message: (e as Error).message };
+  }
 }
 
 /** Update payment status. On a posted invoice, any increase becomes a cash receipt against its debtor. */

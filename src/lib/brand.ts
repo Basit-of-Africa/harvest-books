@@ -6,7 +6,7 @@ export const APP_DESCRIPTION = "Bookkeeping and NRS e-invoicing for Nigerian far
 export const PRIVACY_EMAIL = process.env.PRIVACY_EMAIL || "privacy@farmtrace.ng";
 export const SUPPORT_EMAIL = process.env.SUPPORT_EMAIL || "support@farmtrace.ng";
 /** Bump when the privacy policy or terms change materially; people are asked to accept the new version. */
-export const POLICY_VERSION = "2026-11-12";
+export const POLICY_VERSION = "2026-12-26";
 /** The legal entity that operates this deployment, its address, and its NDPC registration number (if registered). */
 export const LEGAL_ENTITY = process.env.LEGAL_ENTITY || "the operator of this FarmTrace service";
 export const LEGAL_ADDRESS = process.env.LEGAL_ADDRESS || "Lagos, Nigeria";

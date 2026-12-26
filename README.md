@@ -10,11 +10,14 @@ Bookkeeping and NRS e-invoicing for Nigerian agribusinesses. Built on the *Simpl
 |---|---|
 | **Books** | Cash book, sales, purchases, petty cash, inventory, payroll, asset register, debtors and creditors. The workbook's formulas are kept: running balances, quantity × price, per-item stock, straight-line depreciation. Every book exports to CSV. |
 | **Double entry** | Every entry posts a balanced journal entry to a chart of accounts. A cash sale also writes its cash book line; a credit sale or purchase creates the debtor or creditor; payments recorded against them go to the cash book. The trial balance shows whether debits and credits match. |
+| **Bank reconciliation** | Import CSV statements from any Nigerian bank (columns detected from the headers, and correctable before import; overlapping statements don't double-import). Lines are matched to the cash book by amount, date and shared words or references, with confident matches accepted in one click. Bank charges, interest and other items missing from the books are added to the cash book and posted in one step. The reconciliation statement shows deposits in transit and unpresented payments, and a completed reconciliation is recorded with who signed it off. |
+| **Reports** | Profit and loss (with cost of sales, gross and net profit, and comparison with the previous period or the same period last year), balance sheet (current and non-current, with this year's profit split from earlier years and a balance check), and aged receivables and payables in 30-day columns, checked against the ledger. Each prints or saves as PDF and downloads as CSV. |
 | **Monthly summary** | The workbook's SUMIFS totals for any period, plus cash at bank, profit, net VAT, overdue debtors and an e-invoicing readiness checklist. |
 | **NRS e-invoicing** | B2B, B2G and B2C invoices, credit notes and debit notes. Required-field checks, IRN generation, the NRS JSON payload, validation and signing through a pluggable provider, transmission, payment-status updates, a call log, and posting into the books. |
 | **Invoice PDF and email** | Branded A4 PDF with the NRS seal (QR code, IRN, CSID), emailed to the customer over SMTP. |
+| **Online payments** | A private payment link for each signed invoice, in the email and on the PDF (with a QR code). Customers pay by card, bank transfer or USSD through the business's own Paystack or Flutterwave account. Payments are confirmed with the provider server-to-server (webhook plus a check on return) and post automatically: the receipt against the debtor, and the provider's fee to bank charges. Test mode simulates payments without keys. |
 | **Logins and roles** | Email and password accounts. Several businesses per person. Owner, accountant and viewer roles. Invitations by link or email. |
-| **Security** | Rate-limited sign-in with lockout, 12-character password policy, `__Host-` session cookies with idle and absolute timeouts, remote sign-out, a nonce-based Content Security Policy and other security headers, SSRF guard on NRS URLs, CSV formula-injection protection, and an audit log. |
+| **Security** | Two-factor sign-in with an authenticator app (TOTP) and single-use recovery codes, which an owner can require for the whole team. Rate-limited sign-in with lockout, 12-character password policy, `__Host-` session cookies with idle and absolute timeouts, remote sign-out, a nonce-based Content Security Policy and other security headers, SSRF guard on NRS URLs, CSV formula-injection protection, and an audit log. |
 | **Privacy** | Built for the Nigeria Data Protection Act 2023 and the GDPR: Privacy Policy, Terms with data processing terms, a cookie notice (essential cookies only), consent recorded per policy version, self-service data download, account and business deletion, and automatic retention clean-up. |
 
 ## Look and feel
@@ -95,6 +98,17 @@ If NRS or your APP is used outside the app, the invoice page can also record a C
 
 Signed invoices are locked. Corrections go through a credit note that references the original IRN.
 
+## Taking payments online
+
+1. In **Setup → Online payments**, choose **Test mode** to try it, or **Paystack** or **Flutterwave** and paste your secret key (for Flutterwave also a secret hash you make up). Keys are stored encrypted.
+2. In your Paystack or Flutterwave dashboard, set the webhook URL to the one shown in setup (`APP_URL/api/payments/paystack` or `/flutterwave`). For Flutterwave, enter the same secret hash there.
+3. On a signed invoice, choose **Create payment link** and send the link, or email the invoice: the link and a QR code are included while it is unpaid.
+4. When the customer pays, the payment is checked with the provider and recorded: money in against the debtor in the cash book, the provider's fee as a bank charge, and the invoice marked paid (NRS is updated too). A signed invoice that wasn't posted yet is posted first.
+
+A payment that comes back for less than the amount asked for, or in another currency, is not recorded: it is marked **Check** on the invoice for you to look at. `APP_URL` must be set, because links are built from it.
+
+**Settlement:** Paystack and Flutterwave pay out to your bank in batches, net of fees, a day or so later. Each customer payment is recorded in the cash book on the day it's made, so in bank reconciliation one settlement on your statement covers several cash book lines; match them by hand.
+
 ## How the books post
 
 | Entry | Debit | Credit |
@@ -114,17 +128,25 @@ Posting is idempotent: editing an entry rewrites its journal entry and anything 
 ## Project layout
 
 ```
-src/app/(auth)        sign in, sign up, invitations, onboarding, updated-terms consent
-src/app/(app)         dashboard, books/[book], invoices, accounts, settings, team, account (privacy and security)
+src/app/(auth)        sign in, two-factor code and setup, sign up, invitations, onboarding, updated-terms consent
+src/app/(app)         dashboard, books/[book], bank (matching and reconcile), invoices, accounts, reports/[report], settings, team, account (privacy and security)
 src/app/(legal)       privacy policy and terms of service
 src/app/api/cron      daily retention clean-up
 src/middleware.ts     Content Security Policy (per-request nonce) and the sign-in gate
 src/lib/auth.ts       sessions, roles
+src/lib/totp.ts       one-time codes (RFC 6238) and recovery codes
+src/lib/mfa.ts        two-factor sign-in challenge, setup and enforcement
+src/lib/crypto.ts     AES-256-GCM sealing for stored secrets
 src/lib/security.ts   rate limits, password policy, audit log, safe error messages
 src/lib/privacy.ts    data export, account and business deletion, retention
 src/lib/net.ts        SSRF guard for outbound NRS calls
 src/components/AppShell.tsx  sidebar, header and mobile drawer
 src/lib/posting.ts    double-entry rules
+src/lib/bank-csv.ts   bank statement CSV reader (shared by browser preview and server)
+src/lib/bank-match.ts matching suggestions and the reconciliation sum (pure, unit-tested)
+src/lib/bank.ts       statement import, matching, reconciliation queries
+src/lib/report-math.ts  profit and loss, balance sheet and ageing calculations (pure, unit-tested)
+src/lib/reports.ts    report queries
 src/lib/books.ts      book definitions and workbook formulas
 src/lib/nrs/core.ts   totals, IRN, validation, NRS payload (shared by browser and server)
 src/lib/nrs/providers.ts  NRS connection adapters, credential encryption, QR builder
@@ -139,6 +161,9 @@ data/sample-books.json  example rows from the workbook
 - Amounts are in naira only.
 - One PDF page holds about 20 invoice lines.
 - Many unprocessed agricultural products are zero-rated or exempt from VAT. Set the tax category for each line, and confirm each product's treatment with a tax adviser.
+- Bank statements are imported from CSV. Save Excel statements as CSV first; PDF statements can't be read. There is no live bank feed.
+- The cash book is treated as one bank account (account 1000). Businesses with several bank accounts reconcile them together.
+- Reports assume a January to December financial year.
 - Depreciation is computed live in the asset register and posted to the journal only when you choose to post it.
 
 ## References
