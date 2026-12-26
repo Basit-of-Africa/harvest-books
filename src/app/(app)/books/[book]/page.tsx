@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { can, requireBusiness } from "@/lib/auth";
 import { BOOKS, isBook, type Column, type Field } from "@/lib/books";
 import { loadBook } from "@/lib/book-data";
@@ -8,6 +8,9 @@ import { fmtDate, money, qty, r2, todayISO } from "@/lib/format";
 import { Flash } from "@/components/Flash";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { SubmitButton } from "@/components/SubmitButton";
+import { ListToolbar, Pager, SortTh } from "@/components/ListControls";
+import { applyList, isFiltered, listHref, parseListQuery } from "@/lib/list-view";
+import { bookFilterLabels, bookListOptions, bookListSpec } from "@/lib/book-list";
 import { deleteEntry, depreciateAll, recordPayment, saveEntry, saveOpening } from "../actions";
 
 export async function generateMetadata({ params }: { params: Promise<{ book: string }> }) {
@@ -51,16 +54,31 @@ export default async function BookPage({ params, searchParams }: { params: Promi
     return <label key={f.key} className={cls} htmlFor={id}>{f.label}<input id={id} name={f.key} type={type} step={f.type === "number" ? "any" : undefined} inputMode={f.type === "number" ? "decimal" : undefined} required={f.required} defaultValue={dv === 0 && !editing ? "" : (dv as any)} />{f.hint && <span className="hint">{f.hint}</span>}</label>;
   };
 
-  const cell = (r: Record<string, any>, c: Column, first: boolean) => {
+  const tdClass = (r: Record<string, any>, c: Column) =>
+    c.kind === "date" ? "d" : c.kind === "money" ? `r${Number(r[c.key]) < 0 ? " neg" : ""}` : c.kind === "qty" ? "r" : "";
+  const content = (r: Record<string, any>, c: Column, first: boolean): React.ReactNode => {
     const v = r[c.key];
-    if (c.kind === "date") return <td key={c.key} className="d">{fmtDate(v)}</td>;
-    if (c.kind === "money") return <td key={c.key} className={`r${Number(v) < 0 ? " neg" : ""}`}>{v === null || v === undefined || (v === 0 && ["moneyIn", "moneyOut", "topUp", "amountOut", "vat"].includes(c.key)) ? "" : money(v)}</td>;
-    if (c.kind === "qty") return <td key={c.key} className="r">{v === 0 && ["qtyIn", "qtyOut"].includes(c.key) ? "" : qty(v)}</td>;
-    if (c.key === "status") return <td key={c.key}><span className={`chip dot ${v === "Settled" ? "ok" : v === "Overdue" ? "bad" : v === "Credit" ? "stamp" : "warn"}`}>{v}</span></td>;
-    if (c.key === "kind") return <td key={c.key}><span className={`chip ${v === "Debtor" ? "ledger" : "stamp"}`}>{v}</span></td>;
+    if (c.kind === "date") return fmtDate(v);
+    if (c.kind === "money") return v === null || v === undefined || (v === 0 && ["moneyIn", "moneyOut", "topUp", "amountOut", "vat"].includes(c.key)) ? "" : money(v);
+    if (c.kind === "qty") return v === 0 && ["qtyIn", "qtyOut"].includes(c.key) ? "" : qty(v);
+    if (c.key === "status") return <span className={`chip dot ${v === "Settled" ? "ok" : v === "Overdue" ? "bad" : v === "Credit" ? "stamp" : "warn"}`}>{v}</span>;
+    if (c.key === "kind") return <span className={`chip ${v === "Debtor" ? "ledger" : "stamp"}`}>{v}</span>;
     const src = r.sourceType ? SOURCE_LABEL[r.sourceType] : r.invoiceId ? SOURCE_LABEL.invoice : null;
-    return <td key={c.key}>{v}{first && r.example && <> <span className="chip">Example</span></>}{first && src && <> <Link className="chip stamp" href={r.invoiceId ? `/invoices/${r.invoiceId}` : r.sourceType === "invoice" ? `/invoices/${r.sourceId}` : src[1]}>{src[0]}</Link></>}</td>;
+    return <>{v}{first && r.example && <> <span className="chip">Example</span></>}{first && src && <> <Link className="chip stamp" href={r.invoiceId ? `/invoices/${r.invoiceId}` : r.sourceType === "invoice" ? `/invoices/${r.sourceId}` : src[1]}>{src[0]}</Link></>}</>;
   };
+  const actions = (r: Record<string, any>) => <>
+    {book === "parties" && r.outstanding > 0 && <Link className="btn ghost" href={`/books/parties?pay=${r.id}#pay`}>{r.kind === "Debtor" ? "Receive" : "Pay"}</Link>}
+    {!locked(r) && !(book === "cash" && r.sourceType === "party_payment") && <Link className="btn ghost" href={`/books/${book}?edit=${r.id}#entry`}>Edit</Link>}
+    {!locked(r) && <form action={deleteEntry}><input type="hidden" name="book" value={book} /><input type="hidden" name="id" value={r.id} /><ConfirmButton>Delete</ConfirmButton></form>}
+  </>;
+  const base = `/books/${book}`;
+  const spec = bookListSpec(book);
+  const lq = parseListQuery(sp, spec);
+  // The search form sends every field, filled or not: tidy those into a short, shareable link.
+  if (Object.values(sp).some((v) => v === "")) redirect(listHref(base, lq, spec, { page: lq.page }));
+  const res = applyList(rows, lq, bookListOptions(book));
+  const filtered = isFiltered(lq);
+  const exportQs = new URLSearchParams(Object.entries(sp).filter(([k, v]) => v && ["q", "from", "to", "sort", "dir", ...Object.keys(spec.filters ?? {})].includes(k))).toString();
   const textCol = def.columns.findIndex((c) => !c.kind);
   const last = rows.at(-1);
 
@@ -68,7 +86,7 @@ export default async function BookPage({ params, searchParams }: { params: Promi
     <div className="wrap">
       <div className="head">
         <div className="titles"><h1>{def.title}</h1><p className="lede">{def.blurb}</p></div>
-        <div className="row"><a className="btn" href={`/books/${book}/export`}>Export CSV</a>
+        <div className="row"><a className="btn" href={`/books/${book}/export${exportQs ? `?${exportQs}` : ""}`}>{filtered ? "Export these rows" : "Export CSV"}</a>
           {book === "assets" && editor && <form action={depreciateAll}><SubmitButton className="" pendingLabel="Posting…">Post depreciation to today</SubmitButton></form>}</div>
       </div>
       <Flash ok={sp.ok} err={sp.err} />
@@ -108,26 +126,27 @@ export default async function BookPage({ params, searchParams }: { params: Promi
       <div className="panel flush">
         {!rows.length ? (
           <div className="empty"><b>No entries yet</b><span>{editor ? `Add your first ${def.singular} with the form above.` : "Entries will appear here once your team adds them."}</span></div>
-        ) : (
-          <div className="tbl"><table>
-            <thead><tr>{def.columns.map((c) => <th key={c.key} className={c.kind === "money" || c.kind === "qty" ? "r" : ""}>{c.label}</th>)}{editor && <th><span className="hint">Actions</span></th>}</tr></thead>
+        ) : (<>
+          <ListToolbar base={base} q={lq} spec={spec} filters={bookFilterLabels(book)} total={res.total} all={rows.length} noun={["entry", "entries"]} searchLabel={`Search the ${def.title.toLowerCase()}`} />
+          {!res.total ? (
+            <div className="empty"><b>Nothing matches</b><span>Try other words or a wider date range.</span></div>
+          ) : (<>
+          <div className="tbl desk-only sticky-head"><table className="data">
+            <caption className="sr-only">{def.title}{filtered ? ", filtered" : ""}, page {res.page} of {res.pages}</caption>
+            <thead><tr>{def.columns.map((c) => <SortTh key={c.key} base={base} q={lq} spec={spec} k={c.key} label={c.label} className={c.kind === "money" || c.kind === "qty" ? "r" : ""} />)}{editor && <th scope="col"><span className="sr-only">Actions</span></th>}</tr></thead>
             <tbody>
-              {rows.map((r) => (
+              {res.items.map((r) => (
                 <tr key={r.id} className={r.example ? "ex" : ""}>
-                  {def.columns.map((c, i) => cell(r, c, i === textCol))}
-                  {editor && <td className="act">
-                    {book === "parties" && r.outstanding > 0 && <Link className="btn ghost" href={`/books/parties?pay=${r.id}#pay`}>{r.kind === "Debtor" ? "Receive" : "Pay"}</Link>}
-                    {!locked(r) && !(book === "cash" && r.sourceType === "party_payment") && <Link className="btn ghost" href={`/books/${book}?edit=${r.id}#entry`}>Edit</Link>}
-                    {!locked(r) && <form action={deleteEntry}><input type="hidden" name="book" value={book} /><input type="hidden" name="id" value={r.id} /><ConfirmButton>Delete</ConfirmButton></form>}
-                  </td>}
+                  {def.columns.map((c, i) => <td key={c.key} className={tdClass(r, c)}>{content(r, c, i === textCol)}</td>)}
+                  {editor && <td className="act">{actions(r)}</td>}
                 </tr>
               ))}
               {book !== "inventory" && (
                 <tr className="total">
                   {def.columns.map((c, i) => {
-                    if (i === 0) return <td key={c.key}>Total</td>;
-                    if (c.key === "balance" && last) return <td key={c.key} className="r">{money(last.balance)}</td>;
-                    if (c.total) return <td key={c.key} className="r">{money(rows.reduce((s, r) => s + Number(r[c.key] ?? 0), 0))}</td>;
+                    if (i === 0) return <td key={c.key}>{filtered ? "Total of matches" : res.pages > 1 ? "Total, all pages" : "Total"}</td>;
+                    if (c.key === "balance" && last && !filtered) return <td key={c.key} className="r">{money(last.balance)}</td>;
+                    if (c.total) return <td key={c.key} className="r">{money(res.filtered.reduce((s, r) => s + Number(r[c.key] ?? 0), 0))}</td>;
                     return <td key={c.key} />;
                   })}
                   {editor && <td />}
@@ -135,7 +154,23 @@ export default async function BookPage({ params, searchParams }: { params: Promi
               )}
             </tbody>
           </table></div>
-        )}
+          <ul className="cardlist rows mob-only" aria-label={def.title}>
+            {res.items.map((r) => (
+              <li key={r.id} className={r.example ? "ex" : ""}>
+                <div className="cl-top"><b>{content(r, def.columns[textCol] ?? def.columns[0], true)}</b><span className="muted small">{fmtDate(r.date)}</span></div>
+                <dl className="cl-dl">
+                  {def.columns.filter((c, i) => i !== textCol && c.key !== "date").map((c) => {
+                    const node = content(r, c, false);
+                    return node === "" || node === null || node === undefined ? null : <div key={c.key}><dt>{c.label}</dt><dd className={tdClass(r, c)}>{node}</dd></div>;
+                  })}
+                </dl>
+                {editor && <div className="cl-acts">{actions(r)}</div>}
+              </li>
+            ))}
+          </ul>
+          <Pager base={base} q={lq} spec={spec} res={res} />
+          </>)}
+        </>)}
       </div>
     </div>
   );
