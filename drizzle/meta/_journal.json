@@ -43,6 +43,13 @@
       "when": 1798293827614,
       "tag": "0005_payment_reminders",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798327597010,
+      "tag": "0006_staff_payroll",
+      "breakpoints": true
     }
   ]
 }

@@ -69,6 +69,8 @@ export const businesses = pgTable("businesses", {
   /* Online payments: none | sandbox | paystack | flutterwave, plus AES-GCM encrypted JSON of keys */
   payProvider: text("pay_provider").notNull().default("none"),
   payCredentials: text("pay_credentials").notNull().default(""),
+  /** Rates for staff payroll; see src/lib/payroll-math.ts for the defaults and the law behind them. */
+  payrollSettings: jsonb("payroll_settings").$type<import("@/lib/payroll-math").PayrollSettings>(),
   /* Payment reminders: emailed to customers on these days relative to the due date (negative = before) */
   remindersOn: boolean("reminders_on").notNull().default(false),
   reminderDays: jsonb("reminder_days").$type<number[]>().notNull().default([-3, 0, 7, 30]),
@@ -457,3 +459,79 @@ export const invoiceReminders = pgTable("invoice_reminders", {
   uniqueIndex("invoice_reminders_step_idx").on(t.invoiceId, t.day).where(sql`${t.day} is not null and ${t.status} in ('sending', 'sent')`),
   index("invoice_reminders_invoice_idx").on(t.businessId, t.invoiceId),
 ]);
+
+/* ---------- staff payroll ---------- */
+
+/** Salaried staff. Identifiers and bank details are sealed (AES-256-GCM) in `sensitive`. */
+export const employees = pgTable("employees", {
+  id: id(),
+  businessId: biz(),
+  staffId: text("staff_id").notNull().default(""),
+  name: text("name").notNull(),
+  email: text("email").notNull().default(""),
+  phone: text("phone").notNull().default(""),
+  jobTitle: text("job_title").notNull().default(""),
+  /** State of residence: PAYE goes to that state's internal revenue service. */
+  taxState: text("tax_state").notNull().default(""),
+  startDate: date("start_date"),
+  endDate: date("end_date"),
+  basic: money("basic").notNull().default(0),
+  housing: money("housing").notNull().default(0),
+  transport: money("transport").notNull().default(0),
+  otherAllowances: money("other_allowances").notNull().default(0),
+  annualRent: money("annual_rent").notNull().default(0),
+  annualReliefs: money("annual_reliefs").notNull().default(0),
+  pension: boolean("pension").notNull().default(true),
+  nhf: boolean("nhf").notNull().default(true),
+  /** Sealed JSON: { tin, rsaPin, pfa, nhfNumber, bankName, accountNumber, accountName } */
+  sensitive: text("sensitive").notNull().default(""),
+  createdAt: created(),
+}, (t) => [index("employees_biz_idx").on(t.businessId, t.name)]);
+
+/** One payroll per business per month. Status: draft (editable), approved (posted to the books). Paid is shown from the cash book. */
+export const payrollRuns = pgTable("payroll_runs", {
+  id: id(),
+  businessId: biz(),
+  period: text("period").notNull(), // YYYY-MM
+  payDate: date("pay_date").notNull(),
+  status: text("status").notNull().default("draft"),
+  settings: jsonb("settings").$type<import("@/lib/payroll-math").PayrollSettings>().notNull(),
+  approvedAt: timestamp("approved_at", { withTimezone: true }),
+  approvedBy: uuid("approved_by").references(() => users.id, { onDelete: "set null" }),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: created(),
+}, (t) => [uniqueIndex("payroll_runs_period_idx").on(t.businessId, t.period)]);
+
+/** One employee's pay for a run. Figures are stored as calculated, so payslips never change after approval. */
+export const payrollLines = pgTable("payroll_lines", {
+  id: id(),
+  businessId: biz(),
+  runId: uuid("run_id").notNull().references(() => payrollRuns.id, { onDelete: "cascade" }),
+  employeeId: uuid("employee_id").notNull().references(() => employees.id, { onDelete: "restrict" }),
+  name: text("name").notNull(),
+  staffId: text("staff_id").notNull().default(""),
+  taxState: text("tax_state").notNull().default(""),
+  basic: money("basic").notNull().default(0),
+  housing: money("housing").notNull().default(0),
+  transport: money("transport").notNull().default(0),
+  otherAllowances: money("other_allowances").notNull().default(0),
+  oneOff: money("one_off").notNull().default(0),
+  oneOffNote: text("one_off_note").notNull().default(""),
+  otherDeductions: money("other_deductions").notNull().default(0),
+  deductionNote: text("deduction_note").notNull().default(""),
+  annualRent: money("annual_rent").notNull().default(0),
+  annualReliefs: money("annual_reliefs").notNull().default(0),
+  pensionOn: boolean("pension_on").notNull().default(true),
+  nhfOn: boolean("nhf_on").notNull().default(true),
+  gross: money("gross").notNull().default(0),
+  pensionEmployee: money("pension_employee").notNull().default(0),
+  pensionEmployer: money("pension_employer").notNull().default(0),
+  nhf: money("nhf").notNull().default(0),
+  rentRelief: money("rent_relief").notNull().default(0),
+  chargeable: money("chargeable").notNull().default(0),
+  paye: money("paye").notNull().default(0),
+  exempt: boolean("exempt").notNull().default(false),
+  nsitf: money("nsitf").notNull().default(0),
+  net: money("net").notNull().default(0),
+  employerCost: money("employer_cost").notNull().default(0),
+}, (t) => [uniqueIndex("payroll_lines_emp_idx").on(t.runId, t.employeeId), index("payroll_lines_biz_idx").on(t.businessId, t.employeeId)]);
