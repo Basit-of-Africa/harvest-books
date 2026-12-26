@@ -15,6 +15,7 @@ Bookkeeping and NRS e-invoicing for Nigerian agribusinesses. Built on the *Simpl
 | **Monthly summary** | The workbook's SUMIFS totals for any period, plus cash at bank, profit, net VAT, overdue debtors and an e-invoicing readiness checklist. |
 | **NRS e-invoicing** | B2B, B2G and B2C invoices, credit notes and debit notes. Required-field checks, IRN generation, the NRS JSON payload, validation and signing through a pluggable provider, transmission, payment-status updates, a call log, and posting into the books. |
 | **Invoice PDF and email** | Branded A4 PDF with the NRS seal (QR code, IRN, CSID), emailed to the customer over SMTP. |
+| **Online payments** | A private payment link for each signed invoice, in the email and on the PDF (with a QR code). Customers pay by card, bank transfer or USSD through the business's own Paystack or Flutterwave account. Payments are confirmed with the provider server-to-server (webhook plus a check on return) and post automatically: the receipt against the debtor, and the provider's fee to bank charges. Test mode simulates payments without keys. |
 | **Logins and roles** | Email and password accounts. Several businesses per person. Owner, accountant and viewer roles. Invitations by link or email. |
 | **Security** | Two-factor sign-in with an authenticator app (TOTP) and single-use recovery codes, which an owner can require for the whole team. Rate-limited sign-in with lockout, 12-character password policy, `__Host-` session cookies with idle and absolute timeouts, remote sign-out, a nonce-based Content Security Policy and other security headers, SSRF guard on NRS URLs, CSV formula-injection protection, and an audit log. |
 | **Privacy** | Built for the Nigeria Data Protection Act 2023 and the GDPR: Privacy Policy, Terms with data processing terms, a cookie notice (essential cookies only), consent recorded per policy version, self-service data download, account and business deletion, and automatic retention clean-up. |
@@ -96,6 +97,17 @@ If NRS or your APP is used outside the app, the invoice page can also record a C
 5. **Payments:** money received is added to the cash book against the debtor, and the payment status is sent to NRS.
 
 Signed invoices are locked. Corrections go through a credit note that references the original IRN.
+
+## Taking payments online
+
+1. In **Setup → Online payments**, choose **Test mode** to try it, or **Paystack** or **Flutterwave** and paste your secret key (for Flutterwave also a secret hash you make up). Keys are stored encrypted.
+2. In your Paystack or Flutterwave dashboard, set the webhook URL to the one shown in setup (`APP_URL/api/payments/paystack` or `/flutterwave`). For Flutterwave, enter the same secret hash there.
+3. On a signed invoice, choose **Create payment link** and send the link, or email the invoice: the link and a QR code are included while it is unpaid.
+4. When the customer pays, the payment is checked with the provider and recorded: money in against the debtor in the cash book, the provider's fee as a bank charge, and the invoice marked paid (NRS is updated too). A signed invoice that wasn't posted yet is posted first.
+
+A payment that comes back for less than the amount asked for, or in another currency, is not recorded: it is marked **Check** on the invoice for you to look at. `APP_URL` must be set, because links are built from it.
+
+**Settlement:** Paystack and Flutterwave pay out to your bank in batches, net of fees, a day or so later. Each customer payment is recorded in the cash book on the day it's made, so in bank reconciliation one settlement on your statement covers several cash book lines; match them by hand.
 
 ## How the books post
 

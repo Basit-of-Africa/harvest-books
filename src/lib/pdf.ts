@@ -149,6 +149,9 @@ export async function invoicePdf(b: Business, inv: Invoice): Promise<Uint8Array>
     const url = payUrl(inv.payToken);
     const per = Math.max(10, Math.floor(room / (7.5 * 0.6))); // characters per line at 7.5pt
     const parts = url.match(new RegExp(`.{1,${per}}`, "g")) ?? [url];
+    const qr = await doc.embedPng(await QRCode.toBuffer(url, { errorCorrectionLevel: "M", margin: 0, width: 240 }));
+    page.drawImage(qr, { x: px, y: sealY + 58, width: 60, height: 60 });
+    text(page, "Scan to pay", px + 68, sealY + 84, { size: 8, color: muted });
     text(page, "PAY ONLINE", px, sealY + 44, { size: 8, font: bold, color: muted });
     text(page, "Card, bank transfer or USSD", px, sealY + 32, { size: 8, color: muted });
     parts.slice(0, 3).forEach((l, i) => text(page, l, px, sealY + 18 - i * 10, { size: 7.5, font: bold }));

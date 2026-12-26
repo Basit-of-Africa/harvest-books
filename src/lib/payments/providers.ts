@@ -31,6 +31,9 @@ export const PAY_PROVIDERS = [
 ] as const;
 export type PayProviderId = (typeof PAY_PROVIDERS)[number]["id"];
 
+/** "bank_transfer" → "Bank transfer" */
+export const channelLabel = (c: string) => (c ? c.replace(/[_-]+/g, " ").replace(/^\w/, (x) => x.toUpperCase()) : "");
+
 export const toKobo = (naira: number) => Math.round(naira * 100);
 export const fromKobo = (kobo: unknown) => Math.round(Number(kobo) || 0) / 100;
 
@@ -138,7 +141,8 @@ export function checkVerified(v: Verified, expect: { reference: string; amount: 
   if (v.status !== "paid") return { ok: false, reason: v.status === "failed" ? `Payment failed: ${v.message}` : "Payment not finished yet." };
   if (v.reference !== expect.reference) return { ok: false, reason: "The provider returned a different payment reference." };
   if (v.currency !== "NGN") return { ok: false, reason: `Paid in ${v.currency || "an unknown currency"}, not naira.` };
-  if (toKobo(v.amount) < toKobo(expect.amount)) return { ok: false, reason: `Paid ₦${v.amount.toFixed(2)}, less than the ₦${expect.amount.toFixed(2)} asked for.` };
+  const naira = (n: number) => "₦" + n.toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (toKobo(v.amount) < toKobo(expect.amount)) return { ok: false, reason: `Paid ${naira(v.amount)}, less than the ${naira(expect.amount)} asked for.` };
   return { ok: true };
 }
 

@@ -15,6 +15,7 @@ import { SubmitButton } from "@/components/SubmitButton";
 import { InvoiceDoc } from "@/components/InvoiceDoc";
 import { deleteInvoice, emailInvoice, newCreditNote, nrsAction, payLinkAction, paymentAction } from "../actions";
 import { CopyField } from "@/components/CopyField";
+import { channelLabel } from "@/lib/payments/providers";
 import { amountDue, invoicePayments, payBlocker, payLabel, payUrl } from "@/lib/payments/service";
 
 export const metadata = { title: "Invoice" };
@@ -143,18 +144,16 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
                   ? <form action={payLinkAction} className="grid" style={{ gap: 10 }}><Hidden /><p className="small muted" style={{ margin: 0 }}>Make a private link your customer can pay this invoice with.</p><div className="row end"><SubmitButton pendingLabel="Making link…">Create payment link</SubmitButton></div></form>
                   : <p className="small muted" style={{ margin: 0 }}>No payment link yet.</p>;
               })()}
-              {payments.length > 0 && (
-                <div className="tbl" style={{ marginTop: 14 }}><table className="data">
-                  <caption className="sr-only">Online payment attempts</caption>
-                  <thead><tr><th scope="col">Started</th><th scope="col">Status</th><th scope="col" className="r">Amount</th><th scope="col" className="r">Fee</th></tr></thead>
-                  <tbody>{payments.map((p) => (
-                    <tr key={p.id}>
-                      <td className="d">{fmtDate(p.createdAt)}<br /><span className="hint">{p.channel || payLabel(p.provider)}</span></td>
-                      <td><span className={`chip dot ${p.status === "paid" ? "ok" : p.status === "pending" ? "" : p.status === "review" ? "warn" : "bad"}`}>{p.status === "paid" ? "Paid" : p.status === "pending" ? "Not finished" : p.status === "review" ? "Check" : "Failed"}</span>{p.note && <><br /><span className="hint">{p.note}</span></>}</td>
-                      <td className="r">{money(p.paidAmount ?? p.amount)}</td><td className="r">{p.fee ? money(p.fee) : ""}</td>
-                    </tr>))}</tbody>
-                </table></div>
-              )}
+              {payments.length > 0 && (<>
+                <h3 className="attempts-h">Payment attempts</h3>
+                <ul className="attempts">{payments.map((p) => (
+                  <li key={p.id}>
+                    <div><span className={`chip dot ${p.status === "paid" ? "ok" : p.status === "pending" ? "" : p.status === "review" ? "warn" : "bad"}`}>{p.status === "paid" ? "Paid" : p.status === "pending" ? "Not finished" : p.status === "review" ? "Check" : "Failed"}</span>
+                      <span className="hint">{fmtDate(p.createdAt)} · {channelLabel(p.channel) || payLabel(p.provider)}</span></div>
+                    <div className="r"><b>{money(p.paidAmount ?? p.amount)}</b>{p.fee ? <span className="hint">fee {money(p.fee)}</span> : null}</div>
+                    {p.note && <p className="hint">{p.note}{p.status === "review" ? " Check your provider dashboard, then record the money by hand under Payment above." : ""}</p>}
+                  </li>))}</ul>
+              </>)}
             </section>
           )}
 

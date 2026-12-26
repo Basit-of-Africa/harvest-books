@@ -42,6 +42,13 @@ The processor terms are in `/terms#dpa`. They cover acting only on instructions,
 - SSRF guard (`src/lib/net.ts`): NRS and APP URLs must use https and resolve only to public addresses. This is checked when settings are saved and again before each call, and redirects are refused.
 - CSV exports prefix cells starting with `= + - @` (formula injection).
 - Bank statement imports: the browser preview is for display only. The server re-reads the raw CSV (capped at 900 KB and 5,000 lines) with the column choice rebuilt from known keys and bounded integers. Statement lines are business records (they can name customers and suppliers), are included in the business archive and are deleted with the business.
+- Online payments (`src/lib/payments/`):
+  - Payment links use 192-bit random tokens, can be turned off at any time, and only work for signed, unpaid invoices. The public page shows only the business name, invoice number, dates and amounts, never the customer's details. It is `no-store`, `noindex` and `no-referrer`, and only it may submit forms to the two checkout hosts (CSP `form-action`).
+  - A payment counts only after a server-to-server check with the provider (`verify`); the reference, currency (NGN) and amount must match what was asked for. Browser return parameters are never trusted.
+  - Webhooks are matched to a payment by reference, then checked with that business's keys: Paystack by HMAC-SHA512 over the raw body, Flutterwave by the secret hash, both compared in constant time. Bodies over 64 KB are refused.
+  - Recording is idempotent: the payment and invoice rows are locked, so a webhook and a customer return arriving together post once.
+  - Checkout attempts are rate-limited per IP and per link; re-checks from the return page are capped per payment.
+  - Secret keys are encrypted like NRS keys, shown only by their last four characters, never exported, and dropped when the provider is changed. Card details never touch FarmTrace: customers pay on the provider's page.
 - Logo uploads are checked by their file signature (PNG or JPEG), not by the type the browser declares, and are capped at 150 KB.
 - Database errors are replaced with plain messages before they reach the screen (`publicMessage`), so SQL and table names don't leak.
 - IP addresses are stored only as keyed HMAC hashes (data minimisation).
@@ -84,7 +91,7 @@ The clean-up runs daily through Vercel Cron (`vercel.json`, which calls `/api/cr
 1. **NDPC registration.** Work out whether you are a data controller or processor of major importance under the NDPA and GAID, and if so register with the Nigeria Data Protection Commission and pay the fee. Put the number in `NDPC_REGISTRATION`.
 2. **Data Protection Officer.** Appoint a DPO. Point `PRIVACY_EMAIL` at a monitored inbox.
 3. **Compliance audit returns.** Where they apply to you, file annual audit returns with the NDPC through a licensed DPCO.
-4. **Data processing agreements.** Sign the DPAs with Vercel and Neon, and with your SMTP provider. Keep the list of sub-processors in `/privacy` up to date.
+4. **Data processing agreements.** Sign the DPAs with Vercel and Neon, and with your SMTP provider. Businesses that turn on online payments contract with Paystack or Flutterwave directly; they are the business's own processors, named in `/privacy`. Keep the list of sub-processors in `/privacy` up to date.
 5. **Cross-border transfers.** Choose the Neon region on purpose and set `DATA_REGION`. Document the transfer basis: adequacy, or standard contractual clauses or another safeguard the NDPA accepts. For EU users, use the EU SCCs, plus the UK Addendum for UK users.
 6. **DPIA.** Run a data protection impact assessment. Payroll and customer data processed at scale may need one.
 7. **Breach response.** Write a short plan: who decides, how to contain a breach, notifying the NDPC within 72 hours, notifying affected businesses and people, and keeping a record. The Terms promise businesses notice within 48 hours.
