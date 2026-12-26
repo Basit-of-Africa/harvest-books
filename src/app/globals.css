@@ -513,3 +513,18 @@ table.bank .line-acts { display: flex; flex-direction: column; align-items: flex
   .report .panel { box-shadow: none; border: 0 }
   table.statement tr.st-total td { background: transparent }
 }
+
+/* ---------- online payments ---------- */
+.copyfield { display: flex; gap: 8px; align-items: stretch; min-width: 0 }
+.copyfield input { flex: 1; min-width: 0; font: 600 13px/1.3 var(--f-code); background: var(--sheet-2) }
+.copyfield button { flex: none; display: inline-flex; align-items: center; gap: 6px }
+.copyfield button svg { width: 16px; height: 16px }
+.pay .pay-banner { background: linear-gradient(180deg, color-mix(in srgb, var(--brand, #143427) 88%, #000), color-mix(in srgb, var(--brand, #143427) 70%, #000)) }
+.pay .pay-logo { display: block; margin: 0 auto 14px; max-width: 72px; max-height: 72px; object-fit: contain; background: #fff; border-radius: 12px; padding: 6px }
+.pay .pay-due { font-size: 20px; font-weight: 800; color: var(--ink-strong) }
+.pay-result { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 8px 0 4px }
+.pay-result svg { width: 44px; height: 44px }
+.pay-result h1 { margin: 4px 0 0 }
+.pay-result p { margin: 0; color: var(--muted) }
+.pay-result.paid svg { color: var(--ok) } .pay-result.failed svg { color: var(--bad) } .pay-result.review svg, .pay-result.pending svg { color: var(--warn) }
+.mono-s { font: 600 12px/1.3 var(--f-code); overflow-wrap: anywhere }

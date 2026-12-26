@@ -3,6 +3,7 @@ import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf
 import QRCode from "qrcode";
 import { schema } from "@/db";
 import { fmtDate, toNum } from "./format";
+import { payUrl } from "./payments/service";
 import { KIND_LABEL, PAYMENT_MEANS, TAX_CATEGORIES, calcInvoice } from "./nrs/core";
 
 type Business = typeof schema.businesses.$inferSelect;
@@ -140,6 +141,17 @@ export async function invoicePdf(b: Business, inv: Invoice): Promise<Uint8Array>
   if (inv.nrsSimulated) {
     page.drawRectangle({ x: M + sealW - 150, y: sealY + sealH - 8, width: 146, height: 16, color: rgb(0.69, 0.16, 0.12) });
     text(page, "SANDBOX - NOT VALID FOR TAX", M + sealW - 144, sealY + sealH - 3, { size: 7.5, font: bold, color: rgb(1, 1, 1) });
+  }
+
+  // online payment link, right of the seal, while the invoice is unpaid and payments are on
+  if (inv.payToken && inv.paymentStatus !== "PAID" && b.payProvider !== "none") {
+    const px = M + sealW + 16, room = M + W - px;
+    const url = payUrl(inv.payToken);
+    const per = Math.max(10, Math.floor(room / (7.5 * 0.6))); // characters per line at 7.5pt
+    const parts = url.match(new RegExp(`.{1,${per}}`, "g")) ?? [url];
+    text(page, "PAY ONLINE", px, sealY + 44, { size: 8, font: bold, color: muted });
+    text(page, "Card, bank transfer or USSD", px, sealY + 32, { size: 8, color: muted });
+    parts.slice(0, 3).forEach((l, i) => text(page, l, px, sealY + 18 - i * 10, { size: 7.5, font: bold }));
   }
 
   // footer

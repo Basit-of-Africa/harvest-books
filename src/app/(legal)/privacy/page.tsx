@@ -26,6 +26,7 @@ export default function Privacy() {
           <tr><td>Account</td><td>Name, email address, password (stored only as a bcrypt hash), role in each business, and, if you turn on two-factor sign-in, its key (encrypted) and recovery codes (stored only as hashes)</td><td>You, or the owner who invited you</td></tr>
           <tr><td>Business profile</td><td>Business name, TIN, address, phone, email, bank details, logo, NRS Business and Service IDs</td><td>The business owner</td></tr>
           <tr><td>Business records</td><td>Customer and supplier names, TINs and contact details; staff names, roles, days worked and pay; sales, purchases, assets and balances; bank statement lines you import (dates, amounts, narrations that may name the other party) and reconciliations</td><td>People in the business who keep the books</td></tr>
+          <tr><td>Online payments</td><td>When a customer pays an invoice through a payment link: the email address they give for the receipt, the amount, fee, payment method (card, transfer or USSD) and the provider&apos;s reference. We never receive or store card numbers, PINs or bank logins: those go only to the payment provider.</td><td>The paying customer, and the payment provider</td></tr>
           <tr><td>E-invoices</td><td>Invoice contents, IRN, QR code, cryptographic stamp, NRS responses</td><td>You and the NRS e-invoicing service</td></tr>
           <tr><td>Security records</td><td>Sign-in times, failed attempts, device type (browser and operating system), a keyed hash of your IP address, actions taken on the account</td><td>Collected automatically when you use the app</td></tr>
           <tr><td>Messages</td><td>Emails you ask us to send, such as invoices and invitations</td><td>You</td></tr>
@@ -48,6 +49,7 @@ export default function Privacy() {
       <h2 id="sharing">4. Who we share it with</h2>
       <ul>
         <li><b>The Nigeria Revenue Service (NRS)</b>, or the Access Point Provider your business chooses, when someone in your business validates, signs or transmits an e-invoice. The invoice includes your business&apos;s and your customer&apos;s details, as the e-invoicing rules require.</li>
+        <li><b>The payment provider your business chooses</b> (Paystack or Flutterwave), when a customer pays through a payment link: the invoice number, amount and the customer&apos;s email go to that provider, which handles the payment as the business&apos;s own provider under its terms. The provider sends us back the result.</li>
         <li><b>People in your business</b> whom the owner invites, according to their role (owner, accountant or viewer).</li>
         <li><b>Our sub-processors</b>, which host and run the service under written data processing agreements: Vercel Inc. (application hosting, United States and global edge network), Neon Inc. (PostgreSQL database, hosted in {DATA_REGION}), and the email provider configured for this deployment (for invoices and invitations you send).</li>
         <li><b>Authorities</b>, when the law requires it and only as much as it requires. We will tell you unless the law forbids it.</li>

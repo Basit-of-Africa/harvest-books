@@ -5,7 +5,10 @@ import { decryptCredentials, PROVIDERS } from "@/lib/nrs/providers";
 import { Flash } from "@/components/Flash";
 import { SubmitButton } from "@/components/SubmitButton";
 import { ConfirmButton } from "@/components/ConfirmButton";
-import { addAccount, clearNrsSecrets, saveBusiness, saveNrsConnection } from "./actions";
+import { addAccount, clearNrsSecrets, clearPayments, saveBusiness, saveNrsConnection, savePayments } from "./actions";
+import { PAY_PROVIDERS } from "@/lib/payments/providers";
+import { appUrl, payLabel, readPayCredentials } from "@/lib/payments/service";
+import { CopyField } from "@/components/CopyField";
 
 export const metadata = { title: "Business and NRS setup" };
 
@@ -17,6 +20,9 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   let creds: ReturnType<typeof decryptCredentials> = {};
   let credError = "";
   try { creds = b.nrsCredentials ? decryptCredentials(b.nrsCredentials) : {}; } catch (e) { credError = (e as Error).message; }
+  const payCreds = readPayCredentials(b);
+  let webhook = "";
+  try { webhook = `${appUrl()}/api/payments/${b.payProvider}`; } catch { webhook = "Set APP_URL on the server first"; }
   const accounts = await db.select().from(schema.accounts).where(eq(schema.accounts.businessId, b.id)).orderBy(asc(schema.accounts.code));
   const F = ({ k, label, hint, type = "text", ...rest }: { k: keyof typeof b; label: string; hint?: string; type?: string; [x: string]: any }) => (
     <label className="f" htmlFor={`s-${String(k)}`}>{label}<input id={`s-${String(k)}`} name={String(k)} type={type} defaultValue={String(b[k] ?? "")} disabled={!owner} {...rest} />{hint && <span className="hint">{hint}</span>}</label>
@@ -89,6 +95,33 @@ export default async function Settings({ searchParams }: { searchParams: Promise
             <SubmitButton pendingLabel="Saving…">Save connection</SubmitButton></div>}
         </form>
         {owner && b.nrsCredentials && <form action={clearNrsSecrets} className="row end" style={{ marginTop: 8 }}><ConfirmButton confirmLabel="Confirm remove">Remove saved credentials</ConfirmButton></form>}
+      </section>
+
+      <section className="panel" id="payments">
+        <div className="panel-h"><h2>Online payments</h2><span className={`chip dot ${b.payProvider === "none" ? "" : b.payProvider === "sandbox" ? "warn" : "ok"}`}>{payLabel(b.payProvider)}</span></div>
+        <p className="small muted" style={{ marginTop: 0 }}>Let customers pay signed invoices by card, bank transfer or USSD from a private link. Payments go straight to your own Paystack or Flutterwave account; FarmTrace records them in your books when the provider confirms them.</p>
+        <form action={savePayments} className="grid">
+          <div className="grid g4">{PAY_PROVIDERS.map((p) => (
+            <label key={p.id} className="panel" style={{ display: "flex", gap: 10, alignItems: "flex-start", cursor: owner ? "pointer" : "default" }}>
+              <input type="radio" name="payProvider" value={p.id} defaultChecked={b.payProvider === p.id} disabled={!owner} style={{ width: "auto", marginTop: 3 }} />
+              <span><b>{p.label}</b><br /><span className="small muted">{p.description}</span></span>
+            </label>))}</div>
+          <div className="grid g2">
+            <label className="f" htmlFor="secretKey">Secret key<input id="secretKey" name="secretKey" type="password" autoComplete="off" maxLength={120} disabled={!owner}
+              placeholder={payCreds.secretKey ? `Saved, ends in ${payCreds.secretKey.slice(-4)}; type to replace` : "sk_live_… or FLWSECK-…"} />
+              <span className="hint">Paystack or Flutterwave only. Stored encrypted and never shown again.</span></label>
+            <label className="f" htmlFor="webhookHash">Flutterwave secret hash<input id="webhookHash" name="webhookHash" type="password" autoComplete="off" maxLength={128} disabled={!owner}
+              placeholder={payCreds.webhookHash ? "Saved; type to replace" : "Flutterwave only"} />
+              <span className="hint">Make up a long random phrase and enter the same one in Flutterwave&apos;s webhook settings.</span></label>
+          </div>
+          {(b.payProvider === "paystack" || b.payProvider === "flutterwave") && (
+            <div className="f"><span>Webhook URL: paste this into {payLabel(b.payProvider)}&apos;s webhook settings</span><CopyField value={webhook} label="Webhook URL" />
+              <span className="hint">Payments are confirmed even if the customer closes the page before returning.</span></div>
+          )}
+          {payCreds.secretKey?.includes("_test") || payCreds.secretKey?.startsWith("FLWSECK_TEST") ? <p className="note warn" style={{ margin: 0 }}>This is a test key: customers can&apos;t make real payments until you save your live key.</p> : null}
+          {owner && <div className="row end"><SubmitButton pendingLabel="Saving…">Save payments</SubmitButton></div>}
+        </form>
+        {owner && b.payCredentials && <form action={clearPayments} className="row end" style={{ marginTop: 8 }}><ConfirmButton confirmLabel="Confirm remove">Remove saved keys</ConfirmButton></form>}
       </section>
 
       <section className="panel" id="accounts">

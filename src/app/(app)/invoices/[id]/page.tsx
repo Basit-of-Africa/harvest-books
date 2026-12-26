@@ -13,7 +13,9 @@ import { Flash } from "@/components/Flash";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { SubmitButton } from "@/components/SubmitButton";
 import { InvoiceDoc } from "@/components/InvoiceDoc";
-import { deleteInvoice, emailInvoice, newCreditNote, nrsAction, paymentAction } from "../actions";
+import { deleteInvoice, emailInvoice, newCreditNote, nrsAction, payLinkAction, paymentAction } from "../actions";
+import { CopyField } from "@/components/CopyField";
+import { amountDue, invoicePayments, payBlocker, payLabel, payUrl } from "@/lib/payments/service";
 
 export const metadata = { title: "Invoice" };
 
@@ -34,6 +36,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
   const inv = await getInvoice(b.id, id);
   if (!inv) notFound();
   const editor = can(ctx.role, "accountant");
+  const payments = await invoicePayments(b.id, inv.id);
   const st = inv.nrsStatus;
   const locked = isLocked(inv);
   const reached = (s: string) => ({ validated: ["validated", "signed", "transmitted"], signed: ["signed", "transmitted"], transmitted: ["transmitted"] }[s] ?? []).includes(st);
@@ -124,6 +127,36 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
               </form>
             )}
           </section>
+
+          {inv.kind !== "credit" && (
+            <section className="panel" id="pay-online">
+              <div className="panel-h"><h2>Online payment</h2>{b.payProvider !== "none" && <span className={`chip dot ${b.payProvider === "sandbox" ? "warn" : "ok"}`}>{payLabel(b.payProvider)}</span>}</div>
+              {(() => {
+                const why = payBlocker(b, inv);
+                if (inv.payToken && !why) return (<>
+                  <p className="small" style={{ marginTop: 0 }}>Send this link to your customer. They pay <b>{money(amountDue(inv))}</b> by card, transfer or USSD, and the money is recorded in your books automatically.</p>
+                  <CopyField value={payUrl(inv.payToken)} label="Payment link" />
+                  {editor && <form action={payLinkAction} className="row end" style={{ marginTop: 10 }}><Hidden /><input type="hidden" name="op" value="off" /><ConfirmButton confirmLabel="Confirm turn off">Turn off link</ConfirmButton></form>}
+                </>);
+                if (why) return <p className="small muted" style={{ margin: 0 }}>{why}{b.payProvider === "none" && can(ctx.role, "owner") && <> <Link href="/settings#payments">Set up payments</Link></>}</p>;
+                return editor
+                  ? <form action={payLinkAction} className="grid" style={{ gap: 10 }}><Hidden /><p className="small muted" style={{ margin: 0 }}>Make a private link your customer can pay this invoice with.</p><div className="row end"><SubmitButton pendingLabel="Making link…">Create payment link</SubmitButton></div></form>
+                  : <p className="small muted" style={{ margin: 0 }}>No payment link yet.</p>;
+              })()}
+              {payments.length > 0 && (
+                <div className="tbl" style={{ marginTop: 14 }}><table className="data">
+                  <caption className="sr-only">Online payment attempts</caption>
+                  <thead><tr><th scope="col">Started</th><th scope="col">Status</th><th scope="col" className="r">Amount</th><th scope="col" className="r">Fee</th></tr></thead>
+                  <tbody>{payments.map((p) => (
+                    <tr key={p.id}>
+                      <td className="d">{fmtDate(p.createdAt)}<br /><span className="hint">{p.channel || payLabel(p.provider)}</span></td>
+                      <td><span className={`chip dot ${p.status === "paid" ? "ok" : p.status === "pending" ? "" : p.status === "review" ? "warn" : "bad"}`}>{p.status === "paid" ? "Paid" : p.status === "pending" ? "Not finished" : p.status === "review" ? "Check" : "Failed"}</span>{p.note && <><br /><span className="hint">{p.note}</span></>}</td>
+                      <td className="r">{money(p.paidAmount ?? p.amount)}</td><td className="r">{p.fee ? money(p.fee) : ""}</td>
+                    </tr>))}</tbody>
+                </table></div>
+              )}
+            </section>
+          )}
 
           <section className="panel">
             <div className="panel-h"><h2>Send</h2>{inv.emailedAt && <span className="hint">Last sent {fmtDate(inv.emailedAt)}</span>}</div>
