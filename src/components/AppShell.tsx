@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   ArrowRightLeft, Banknote, BookOpen, Boxes, Building2, CalendarClock, FileBarChart, FileText, Landmark, HandCoins, LayoutDashboard, LogOut, Menu, Plus, Receipt,
   Scale, Settings, ShieldCheck, ShoppingCart, Sprout, Tractor, UserCog, Users, Wallet, X,
+  IdCard,
 } from "lucide-react";
 import { NavLink } from "./NavLink";
 import { ThemeToggle } from "./ThemeToggle";
@@ -70,10 +71,11 @@ export function AppShell({ appName, tagline, user, role, business, memberships, 
           <NavLink href="/books/purchases" icon={<ShoppingCart />} onNavigate={close}>Purchases book</NavLink>
           <NavLink href="/books/petty" icon={<Banknote />} onNavigate={close}>Petty cash</NavLink>
           <NavLink href="/books/inventory" icon={<Boxes />} onNavigate={close}>Inventory</NavLink>
-          <NavLink href="/books/payroll" icon={<Users />} onNavigate={close}>Payroll</NavLink>
+          <NavLink href="/books/payroll" icon={<Users />} onNavigate={close}>Day-rate wages</NavLink>
           <NavLink href="/books/assets" icon={<Tractor />} onNavigate={close}>Asset register</NavLink>
           <NavLink href="/books/parties" icon={<BookOpen />} onNavigate={close}>Debtors and creditors</NavLink>
           <NavLink href="/bank" icon={<ArrowRightLeft />} onNavigate={close}>Bank reconciliation</NavLink>
+          {role !== "viewer" && <NavLink href="/payroll" icon={<IdCard />} onNavigate={close}>Staff payroll</NavLink>}
         </nav>
         <nav className="navgroup" aria-label="Reports">
           <h4>Reports</h4>

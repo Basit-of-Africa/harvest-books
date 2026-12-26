@@ -123,8 +123,8 @@ export const BOOKS: Record<BookKey, BookDef> = {
     ],
   },
   payroll: {
-    title: "Payroll", singular: "payroll entry", table: TABLES.payroll,
-    blurb: "Wages and salaries paid to staff and farm hands. Amount is days or hours worked × rate, and is paid out of the cash book.",
+    title: "Day-rate wages", singular: "wage entry", table: TABLES.payroll,
+    blurb: "Casual and seasonal workers paid by the day or hour. Amount is days or hours worked × rate, and is paid out of the cash book. For salaried staff with PAYE and pension, use Staff payroll.",
     fields: [
       { key: "date", label: "Date / period end", type: "date", required: true },
       { key: "staffName", label: "Staff name", type: "text", required: true },

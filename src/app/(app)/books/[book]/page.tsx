@@ -19,7 +19,7 @@ export async function generateMetadata({ params }: { params: Promise<{ book: str
 }
 
 const SOURCE_LABEL: Record<string, [string, string]> = {
-  sale: ["Sales book", "/books/sales"], purchase: ["Purchases book", "/books/purchases"], payroll: ["Payroll", "/books/payroll"],
+  sale: ["Sales book", "/books/sales"], purchase: ["Purchases book", "/books/purchases"], payroll: ["Day-rate wages", "/books/payroll"],
   petty: ["Petty cash", "/books/petty"], asset: ["Asset register", "/books/assets"], invoice: ["E-invoice", "/invoices"], party_payment: ["Payment", "/books/parties"],
   payrun_pay: ["Staff payroll", "/payroll"], payrun_remit: ["Staff payroll", "/payroll"],
 };

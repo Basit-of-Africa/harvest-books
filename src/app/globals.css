@@ -541,3 +541,10 @@ table.bank .line-acts { display: flex; flex-direction: column; align-items: flex
 .days .day:has(input:checked) { border-color: var(--ledger); background: color-mix(in srgb, var(--ledger) 10%, var(--sheet)); font-weight: 600 }
 .days .day:has(input:focus-visible) { outline: 2px solid var(--ledger); outline-offset: 2px }
 .days:disabled .day { cursor: default; opacity: .7 }
+.adjust summary { cursor: pointer; font-weight: 600; font-size: 13px; color: var(--ledger-2); list-style: none; white-space: nowrap }
+.adjust summary::-webkit-details-marker { display: none }
+.adjust[open] { min-width: 320px }
+td.act .adjust { text-align: left }
+.payrows li { grid-template-columns: minmax(0, 1fr) auto }
+.payrows li > div.r { flex-direction: row; align-items: center; gap: 8px }
+.payrows .payform { grid-column: 1 / -1 }
