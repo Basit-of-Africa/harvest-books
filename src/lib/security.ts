@@ -87,7 +87,7 @@ export type AuditAction =
   | "auth.mfa_enabled" | "auth.mfa_disabled" | "auth.mfa_failed" | "auth.recovery_used" | "auth.recovery_regenerated"
   | "team.invite" | "team.invite_revoked" | "team.role_changed" | "team.member_removed" | "team.joined" | "team.left"
   | "business.created" | "business.updated" | "business.deleted" | "business.require_2fa" | "nrs.credentials_saved" | "nrs.credentials_cleared"
-  | "invoice.validated" | "invoice.signed" | "invoice.transmitted" | "invoice.deleted" | "invoice.emailed"
+  | "invoice.validated" | "invoice.signed" | "invoice.transmitted" | "invoice.deleted" | "invoice.emailed" | "invoice.reminder_sent" | "reminders.settings_saved"
   | "bank.imported" | "bank.statement_deleted" | "bank.entry_created" | "bank.reconciled"
   | "payment.settings_saved" | "payment.settings_cleared" | "payment.link_created" | "payment.link_disabled" | "payment.received" | "payment.needs_review"
   | "data.export_book" | "data.export_report" | "data.export_account" | "data.export_business" | "account.deleted" | "account.updated";

@@ -534,3 +534,10 @@ table.bank .line-acts { display: flex; flex-direction: column; align-items: flex
 .attempts li > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; align-items: flex-start }
 .attempts li > div.r { align-items: flex-end; font-variant-numeric: tabular-nums }
 .attempts li p { grid-column: 1 / -1; margin: 0 }
+.days { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; min-width: 0 }
+.days legend { font-size: 12px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; padding: 0 }
+.days .day { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--rule); border-radius: 999px; font-size: 13px; cursor: pointer; background: var(--sheet) }
+.days .day input { width: auto; margin: 0 }
+.days .day:has(input:checked) { border-color: var(--ledger); background: color-mix(in srgb, var(--ledger) 10%, var(--sheet)); font-weight: 600 }
+.days .day:has(input:focus-visible) { outline: 2px solid var(--ledger); outline-offset: 2px }
+.days:disabled .day { cursor: default; opacity: .7 }

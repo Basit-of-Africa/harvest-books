@@ -1,5 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { DEFAULT_REMINDER_DAYS, REMINDER_DAYS } from "@/lib/reminder-math";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireBusiness } from "@/lib/auth";
@@ -119,4 +120,16 @@ export async function addAccount(fd: FormData) {
   const res = await attempt(() => db.insert(schema.accounts).values({ businessId: ctx.business.id, code, name, type: type as any }));
   if (!res.ok) back("/settings#accounts", "err", res.error.includes("duplicate") ? `Code ${code} is already used.` : res.error);
   back("/settings", "ok", `${code} ${name} added.`);
+}
+
+export async function saveReminders(fd: FormData) {
+  const ctx = await requireBusiness("owner");
+  const on = fd.get("remindersOn") === "on";
+  // Only the steps offered on the form are accepted, whatever the browser sends.
+  const days = [...new Set(fd.getAll("reminderDays").map(Number))].filter((d) => (REMINDER_DAYS as readonly number[]).includes(d)).sort((a, b) => a - b);
+  if (on && !days.length) back("/settings#reminders", "err", "Choose at least one day to send reminders on.");
+  await db.update(schema.businesses).set({ remindersOn: on, reminderDays: days.length ? days : DEFAULT_REMINDER_DAYS }).where(eq(schema.businesses.id, ctx.business.id));
+  await audit({ action: "reminders.settings_saved", userId: ctx.user.id, businessId: ctx.business.id, meta: { on, days } });
+  revalidatePath("/", "layout");
+  back("/settings#reminders", "ok", on ? "Reminders on. They go out each morning for signed, unpaid invoices." : "Reminders turned off.");
 }
