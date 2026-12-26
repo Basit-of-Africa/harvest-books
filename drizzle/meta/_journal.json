@@ -36,6 +36,13 @@
       "when": 1798291809766,
       "tag": "0004_online_payments",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798293827614,
+      "tag": "0005_payment_reminders",
+      "breakpoints": true
     }
   ]
 }

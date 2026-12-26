@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   pgTable, uuid, text, timestamp, boolean, integer, numeric, date, jsonb, pgEnum, primaryKey, uniqueIndex, index,
 } from "drizzle-orm/pg-core";
@@ -68,6 +69,9 @@ export const businesses = pgTable("businesses", {
   /* Online payments: none | sandbox | paystack | flutterwave, plus AES-GCM encrypted JSON of keys */
   payProvider: text("pay_provider").notNull().default("none"),
   payCredentials: text("pay_credentials").notNull().default(""),
+  /* Payment reminders: emailed to customers on these days relative to the due date (negative = before) */
+  remindersOn: boolean("reminders_on").notNull().default(false),
+  reminderDays: jsonb("reminder_days").$type<number[]>().notNull().default([-3, 0, 7, 30]),
   /** When on, every member must use two-factor sign-in to open this business. */
   require2fa: boolean("require_2fa").notNull().default(false),
   createdAt: created(),
@@ -388,6 +392,7 @@ export const invoices = pgTable("invoices", {
   emailedAt: timestamp("emailed_at", { withTimezone: true }),
   /** Unguessable token in the public payment link; empty when the link is off. */
   payToken: text("pay_token"),
+  remindersPaused: boolean("reminders_paused").notNull().default(false),
   example: boolean("example").notNull().default(false),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: created(),
@@ -431,3 +436,24 @@ export const nrsLogs = pgTable("nrs_logs", {
   durationMs: integer("duration_ms"),
   createdAt: created(),
 }, (t) => [index("nrs_logs_inv_idx").on(t.invoiceId)]);
+
+/**
+ * Reminder emails sent (or tried) for an invoice. A row is claimed as "sending" before the email goes out,
+ * and the partial unique index means each scheduled step can only be claimed once, even if two runs overlap.
+ */
+export const invoiceReminders = pgTable("invoice_reminders", {
+  id: id(),
+  businessId: biz(),
+  invoiceId: uuid("invoice_id").notNull().references(() => invoices.id, { onDelete: "cascade" }),
+  /** Days from the due date for a scheduled reminder; null for one sent by hand. */
+  day: integer("day"),
+  status: text("status").notNull().default("sending"), // sending | sent | failed
+  sentTo: text("sent_to").notNull().default(""),
+  amountDue: money("amount_due").notNull().default(0),
+  error: text("error").notNull().default(""),
+  sentBy: uuid("sent_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: created(),
+}, (t) => [
+  uniqueIndex("invoice_reminders_step_idx").on(t.invoiceId, t.day).where(sql`${t.day} is not null and ${t.status} in ('sending', 'sent')`),
+  index("invoice_reminders_invoice_idx").on(t.businessId, t.invoiceId),
+]);
