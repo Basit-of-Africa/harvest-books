@@ -128,11 +128,11 @@ export default async function Settings({ searchParams }: { searchParams: Promise
 
       <section className="panel" id="reminders">
         <div className="panel-h"><h2>Payment reminders</h2><span className={`chip dot ${b.remindersOn ? "ok" : ""}`}>{b.remindersOn ? "On" : "Off"}</span></div>
-        <p className="small muted" style={{ marginTop: 0 }}>Email customers about signed invoices that aren&apos;t paid yet, on the days you choose around the due date. Each email shows the amount still owed, your bank details, and the payment link when online payments are on. Reminders stop as soon as an invoice is paid.</p>
+        <p className="small muted" style={{ marginTop: 0, marginBottom: 16 }}>Email customers about signed invoices that aren&apos;t paid yet, on the days you choose around the due date. Each email shows the amount still owed, your bank details, and the payment link when online payments are on. Reminders stop as soon as an invoice is paid.</p>
         {!mailConfigured() && <p className="note warn">Email sending is not set up on this server, so reminders can&apos;t go out yet. Ask whoever runs the app to add the SMTP settings.</p>}
         <form action={saveReminders} className="grid">
-          <label className="row" style={{ gap: 10, alignItems: "center", cursor: owner ? "pointer" : "default" }}>
-            <input type="checkbox" name="remindersOn" defaultChecked={b.remindersOn} disabled={!owner} style={{ width: "auto" }} />
+          <label className="row" style={{ gap: 10, alignItems: "flex-start", flexWrap: "nowrap", cursor: owner ? "pointer" : "default" }}>
+            <input type="checkbox" name="remindersOn" defaultChecked={b.remindersOn} disabled={!owner} style={{ width: "auto", flex: "none", marginTop: 4 }} />
             <span><b>Send reminders automatically</b><br /><span className="small muted">Sent each morning. A customer never gets two for the same invoice within two days.</span></span>
           </label>
           <fieldset className="days" disabled={!owner}><legend>Send on</legend>

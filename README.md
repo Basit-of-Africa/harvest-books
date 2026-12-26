@@ -16,6 +16,7 @@ Bookkeeping and NRS e-invoicing for Nigerian agribusinesses. Built on the *Simpl
 | **NRS e-invoicing** | B2B, B2G and B2C invoices, credit notes and debit notes. Required-field checks, IRN generation, the NRS JSON payload, validation and signing through a pluggable provider, transmission, payment-status updates, a call log, and posting into the books. |
 | **Invoice PDF and email** | Branded A4 PDF with the NRS seal (QR code, IRN, CSID), emailed to the customer over SMTP. |
 | **Online payments** | A private payment link for each signed invoice, in the email and on the PDF (with a QR code). Customers pay by card, bank transfer or USSD through the business's own Paystack or Flutterwave account. Payments are confirmed with the provider server-to-server (webhook plus a check on return) and post automatically: the receipt against the debtor, and the provider's fee to bank charges. Test mode simulates payments without keys. |
+| **Payment reminders** | Emailed automatically each morning for signed, unpaid invoices, on the days the business chooses (from 7 days before to 60 days after the due date). Each one shows the amount still owed, bank details and the payment link, with the PDF attached, and the tone firms up as the invoice gets later. Never two within two days, no backlog when switched on for old invoices, pause per invoice, or send one by hand. |
 | **Logins and roles** | Email and password accounts. Several businesses per person. Owner, accountant and viewer roles. Invitations by link or email. |
 | **Security** | Two-factor sign-in with an authenticator app (TOTP) and single-use recovery codes, which an owner can require for the whole team. Rate-limited sign-in with lockout, 12-character password policy, `__Host-` session cookies with idle and absolute timeouts, remote sign-out, a nonce-based Content Security Policy and other security headers, SSRF guard on NRS URLs, CSV formula-injection protection, and an audit log. |
 | **Privacy** | Built for the Nigeria Data Protection Act 2023 and the GDPR: Privacy Policy, Terms with data processing terms, a cookie notice (essential cookies only), consent recorded per policy version, self-service data download, account and business deletion, and automatic retention clean-up. |
@@ -108,6 +109,10 @@ Signed invoices are locked. Corrections go through a credit note that references
 A payment that comes back for less than the amount asked for, or in another currency, is not recorded: it is marked **Check** on the invoice for you to look at. `APP_URL` must be set, because links are built from it.
 
 **Settlement:** Paystack and Flutterwave pay out to your bank in batches, net of fees, a day or so later. Each customer payment is recorded in the cash book on the day it's made, so in bank reconciliation one settlement on your statement covers several cash book lines; match them by hand.
+
+## Payment reminders
+
+Turn them on in **Setup → Payment reminders** and pick the days. They need email sending (the `SMTP_*` and `MAIL_FROM` settings) and `CRON_SECRET`, because a daily scheduled job sends them (`/api/cron/reminders`, 08:23 Lagos time, set in `vercel.json`). An invoice gets reminders once it is signed by NRS and has a due date and a customer email; they stop as soon as it is paid, including when it is paid online. Each invoice page shows the next reminder date and what was sent, with buttons to pause reminders or send one now.
 
 ## How the books post
 

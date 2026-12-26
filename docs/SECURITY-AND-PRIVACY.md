@@ -49,6 +49,7 @@ The processor terms are in `/terms#dpa`. They cover acting only on instructions,
   - Recording is idempotent: the payment and invoice rows are locked, so a webhook and a customer return arriving together post once.
   - Checkout attempts are rate-limited per IP and per link; re-checks from the return page are capped per payment.
   - Secret keys are encrypted like NRS keys, shown only by their last four characters, never exported, and dropped when the provider is changed. Card details never touch FarmTrace: customers pay on the provider's page.
+- Payment reminders (`src/lib/reminders.ts`): the daily job is protected by `CRON_SECRET` (constant-time check). Each scheduled step is claimed with a database row under a unique index before the email is sent, so overlapping runs cannot send it twice. Reminders go only to the customer email on the invoice, at most one every two days per invoice, and at most 100 per business per run. "Send reminder now" is limited per business and refused within ten minutes of the last one. The history stores the date, recipient and amount; it is part of the business archive and is deleted with the business.
 - Logo uploads are checked by their file signature (PNG or JPEG), not by the type the browser declares, and are capped at 150 KB.
 - Database errors are replaced with plain messages before they reach the screen (`publicMessage`), so SQL and table names don't leak.
 - IP addresses are stored only as keyed HMAC hashes (data minimisation).
