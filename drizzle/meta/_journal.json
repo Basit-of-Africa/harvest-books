@@ -29,6 +29,13 @@
       "when": 1797541033469,
       "tag": "0003_bank_reconciliation",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798291809766,
+      "tag": "0004_online_payments",
+      "breakpoints": true
     }
   ]
 }

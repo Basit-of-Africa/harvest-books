@@ -65,6 +65,9 @@ export const businesses = pgTable("businesses", {
   /* NRS connection: provider name plus AES-GCM encrypted JSON of credentials */
   nrsProvider: text("nrs_provider").notNull().default("sandbox"),
   nrsCredentials: text("nrs_credentials").notNull().default(""),
+  /* Online payments: none | sandbox | paystack | flutterwave, plus AES-GCM encrypted JSON of keys */
+  payProvider: text("pay_provider").notNull().default("none"),
+  payCredentials: text("pay_credentials").notNull().default(""),
   /** When on, every member must use two-factor sign-in to open this business. */
   require2fa: boolean("require_2fa").notNull().default(false),
   createdAt: created(),
@@ -383,11 +386,37 @@ export const invoices = pgTable("invoices", {
   nrsTransmittedAt: timestamp("nrs_transmitted_at", { withTimezone: true }),
   postedAt: timestamp("posted_at", { withTimezone: true }),
   emailedAt: timestamp("emailed_at", { withTimezone: true }),
+  /** Unguessable token in the public payment link; empty when the link is off. */
+  payToken: text("pay_token"),
   example: boolean("example").notNull().default(false),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: created(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [uniqueIndex("invoices_number_idx").on(t.businessId, t.number), index("invoices_date_idx").on(t.businessId, t.issueDate)]);
+}, (t) => [uniqueIndex("invoices_number_idx").on(t.businessId, t.number), index("invoices_date_idx").on(t.businessId, t.issueDate), uniqueIndex("invoices_pay_token_idx").on(t.payToken)]);
+
+/**
+ * Online payment attempts against an invoice. A row is created when the customer starts checkout and is
+ * marked paid only after the provider confirms it in a server-to-server check, never from browser data alone.
+ * No card details are stored: only amounts, the channel (card, transfer, USSD) and the provider's reference.
+ */
+export const payments = pgTable("payments", {
+  id: id(),
+  businessId: biz(),
+  invoiceId: uuid("invoice_id").references(() => invoices.id, { onDelete: "set null" }),
+  provider: text("provider").notNull(), // sandbox | paystack | flutterwave
+  reference: text("reference").notNull(),
+  status: text("status").notNull().default("pending"), // pending | paid | failed | review
+  amount: money("amount").notNull(), // amount asked for, in naira
+  paidAmount: money("paid_amount"),
+  fee: money("fee").notNull().default(0),
+  currency: text("currency").notNull().default("NGN"),
+  channel: text("channel").notNull().default(""),
+  payerEmail: text("payer_email").notNull().default(""),
+  note: text("note").notNull().default(""),
+  paidAt: timestamp("paid_at", { withTimezone: true }),
+  recordedAt: timestamp("recorded_at", { withTimezone: true }),
+  createdAt: created(),
+}, (t) => [uniqueIndex("payments_reference_idx").on(t.provider, t.reference), index("payments_invoice_idx").on(t.businessId, t.invoiceId)]);
 
 export const nrsLogs = pgTable("nrs_logs", {
   id: id(),
