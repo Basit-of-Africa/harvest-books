@@ -8,7 +8,7 @@ import { schema, type DB, type Tx } from "@/db";
 import { whtAmount } from "./tax-math";
 import { ACC, accountIds } from "./accounts";
 import { depreciation } from "./books";
-import { r2, toNum, todayISO } from "./format";
+import { fmtDate, r2, toNum, todayISO } from "./format";
 
 type Conn = DB | Tx;
 type JLine = { code?: string; accountId?: string | null; debit?: number; credit?: number };
@@ -16,7 +16,28 @@ type JLine = { code?: string; accountId?: string | null; debit?: number; credit?
 /** Cash lines whose journal is written by another source; these are skipped when posting the cash book itself. */
 export const GENERATED_CASH = ["sale", "purchase", "payroll", "petty", "asset"] as const;
 
+/** Thrown when a change would touch a closed period. */
+export class LockedPeriodError extends Error {}
+export const lockedMessage = (lock: string) => `The books are closed up to ${fmtDate(lock)}. Nothing dated on or before then can be added, changed or deleted. An owner can move the lock date in Business setup.`;
+
+/** Refuses a change dated in the closed period. `dates` are the old and new dates of what is being changed. */
+export async function assertOpen(tx: Conn, businessId: string, ...dates: (string | null | undefined)[]) {
+  const [b] = await tx.select({ lock: schema.businesses.lockDate }).from(schema.businesses).where(eq(schema.businesses.id, businessId)).limit(1);
+  const lock = b?.lock ? String(b.lock) : null;
+  if (lock && dates.some((d) => d && String(d).slice(0, 10) <= lock)) throw new LockedPeriodError(lockedMessage(lock));
+}
+
+/** Journals exempt from the lock: filing a VAT return only moves VAT between its two accounts, often after the month is closed. */
+const LOCK_EXEMPT = new Set(["vatfile"]);
+
 export async function writeJournal(tx: Conn, businessId: string, sourceType: string, sourceId: string, date: string, memo: string, lines: JLine[]) {
+  if (!LOCK_EXEMPT.has(sourceType)) {
+    // Every posting comes through here, so this one check closes the period for books, invoices, payroll, bank and tax alike.
+    const old = await tx.select({ date: schema.journalEntries.date }).from(schema.journalEntries).where(and(
+      eq(schema.journalEntries.businessId, businessId), eq(schema.journalEntries.sourceType, sourceType), eq(schema.journalEntries.sourceId, sourceId)));
+    const hasLines = lines.some((l) => toNum(l.debit) || toNum(l.credit));
+    await assertOpen(tx, businessId, ...old.map((o) => String(o.date)), hasLines ? date : null);
+  }
   await tx.delete(schema.journalEntries).where(and(
     eq(schema.journalEntries.businessId, businessId), eq(schema.journalEntries.sourceType, sourceType), eq(schema.journalEntries.sourceId, sourceId)));
   const ids = await accountIds(tx, businessId);

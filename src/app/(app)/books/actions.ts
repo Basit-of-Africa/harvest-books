@@ -12,7 +12,7 @@ import { accountBelongs } from "@/lib/accounts";
 import { BOOKS, isBook, type BookKey } from "@/lib/books";
 import { attempt, back, str } from "@/lib/flash";
 import { isISODate, r2, toNum, todayISO } from "@/lib/format";
-import { GENERATED_CASH, postBookRecord, postDepreciation, postOpening, recordPartyPayment, refreshParty, unpostBookRecord } from "@/lib/posting";
+import { assertOpen, GENERATED_CASH, postBookRecord, postDepreciation, postOpening, recordPartyPayment, refreshParty, unpostBookRecord } from "@/lib/posting";
 
 const SOURCE_BOOK: Record<string, string> = { sale: "sales", purchase: "purchases", payroll: "day-rate wages", petty: "petty", asset: "assets", invoice: "invoices" };
 
@@ -59,8 +59,10 @@ export async function saveEntry(fd: FormData) {
       if (!cur) throw new Error("That entry no longer exists.");
       const why = lockedReason(book, cur);
       if (why) throw new Error(why);
+      await assertOpen(tx, ctx.business.id, cur.date, values.date);
       row = ((await tx.update(table).set({ ...values, example: false }).where(eq(table.id, id)).returning()) as any[])[0];
     } else {
+      await assertOpen(tx, ctx.business.id, values.date);
       row = ((await tx.insert(table).values({ ...values, businessId: ctx.business.id, createdBy: ctx.user.id }).returning()) as any[])[0];
     }
     await postBookRecord(tx, ctx.business.id, book, row);
@@ -82,6 +84,7 @@ export async function deleteEntry(fd: FormData) {
     if (!cur) return;
     const why = lockedReason(book, cur);
     if (why) throw new Error(why);
+    await assertOpen(tx, ctx.business.id, cur.date);
     if (book === "parties" && toNum(cur.paid) > 0) throw new Error("Payments are recorded against this balance. Delete those cash book lines first.");
     await unpostBookRecord(tx, ctx.business.id, book, id);
     await tx.delete(table).where(eq(table.id, id));
