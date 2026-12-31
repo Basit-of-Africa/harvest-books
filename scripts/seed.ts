@@ -21,7 +21,7 @@ async function main() {
   const pack = JSON.parse(readFileSync("data/sample-books.json", "utf8"));
 
   await db.transaction(async (tx) => {
-    const [u] = await tx.insert(schema.users).values({ email: EMAIL, name: "Demo Owner", passwordHash: await bcrypt.hash(PASSWORD, 12), termsVersion: POLICY_VERSION, termsAcceptedAt: new Date(), passwordChangedAt: new Date() }).returning();
+    const [u] = await tx.insert(schema.users).values({ email: EMAIL, name: "Demo Owner", passwordHash: await bcrypt.hash(PASSWORD, 12), termsVersion: POLICY_VERSION, termsAcceptedAt: new Date(), passwordChangedAt: new Date(), emailVerifiedAt: new Date() }).returning();
     const [b] = await tx.insert(schema.businesses).values({
       name: "Demo Agro Farms", email: EMAIL, city: "Osogbo", state: "Osun", country: "NG",
       description: "Maize and soybean production", cashOpening: pack.settings.cashOpening, pettyFloat: pack.settings.pettyFloat, cashOpeningDate: "2026-01-01",

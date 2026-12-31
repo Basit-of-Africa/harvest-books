@@ -1,4 +1,5 @@
 "use server";
+import { sendReminderNow } from "@/lib/reminders";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
@@ -12,7 +13,7 @@ import { invoicePdf } from "@/lib/pdf";
 import { mailConfigured, sendMail } from "@/lib/mail";
 import { KIND_LABEL } from "@/lib/nrs/core";
 import { removeInvoicePosting } from "@/lib/posting";
-import { audit, type AuditAction } from "@/lib/security";
+import { audit, countRecent, recordAttempt, type AuditAction } from "@/lib/security";
 import { disablePayLink, enablePayLink, payUrl } from "@/lib/payments/service";
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -145,4 +146,20 @@ export async function emailInvoice(fd: FormData) {
 export async function newCreditNote(fd: FormData) {
   const { inv } = await load(fd);
   redirect(`/invoices/new?kind=credit&from=${inv.id}`);
+}
+
+export async function reminderAction(fd: FormData) {
+  const { ctx, inv } = await load(fd);
+  const op = str(fd, "op");
+  if (op === "pause" || op === "resume") {
+    await db.update(schema.invoices).set({ remindersPaused: op === "pause" }).where(and(eq(schema.invoices.id, inv.id), eq(schema.invoices.businessId, ctx.business.id)));
+    revalidatePath(`/invoices/${inv.id}`);
+    back(`/invoices/${inv.id}#reminders`, "ok", op === "pause" ? "Reminders paused for this invoice." : "Reminders resumed for this invoice.");
+  }
+  const key = `reminder-now:${ctx.business.id}`;
+  if ((await countRecent(key, 15)) >= 20) back(`/invoices/${inv.id}#reminders`, "err", "Too many reminders sent just now. Try again in a few minutes.");
+  await recordAttempt(key, true);
+  const res = await sendReminderNow(ctx.business, inv, ctx.user.id);
+  revalidatePath(`/invoices/${inv.id}`);
+  back(`/invoices/${inv.id}#reminders`, res.ok ? "ok" : "err", res.message);
 }

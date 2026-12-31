@@ -12,6 +12,8 @@ export type Field = {
 };
 export type Column = { key: string; label: string; kind?: "date" | "money" | "qty" | "text" | "status" | "account"; total?: boolean };
 
+import { WHT_DEDUCTED_OPTIONS, WHT_SUFFERED_OPTIONS } from "./tax-math";
+
 export const PAYMENT_OPTIONS = ["Cash", "Bank transfer", "POS", "Credit"];
 
 export type BookDef = {
@@ -58,6 +60,7 @@ export const BOOKS: Record<BookKey, BookDef> = {
       { key: "unitPrice", label: "Unit price (₦)", type: "number", required: true },
       { key: "vat", label: "Output VAT charged (₦)", type: "number", hint: "Leave empty for zero-rated or exempt produce" },
       { key: "paymentStatus", label: "Payment", type: "select", options: PAYMENT_OPTIONS },
+      { key: "whtType", label: "Withholding tax deducted by the customer", type: "select", options: [...WHT_SUFFERED_OPTIONS], hint: "Only if they paid you less and gave a WHT credit note. Worked out on the amount before VAT." },
     ],
     columns: [
       { key: "date", label: "Date", kind: "date" }, { key: "customer", label: "Customer" }, { key: "product", label: "Product" },
@@ -77,6 +80,7 @@ export const BOOKS: Record<BookKey, BookDef> = {
       { key: "unitCost", label: "Unit cost (₦)", type: "number", required: true },
       { key: "vat", label: "Input VAT paid (₦)", type: "number", hint: "From the supplier's VAT invoice" },
       { key: "paymentStatus", label: "Payment", type: "select", options: PAYMENT_OPTIONS },
+      { key: "whtType", label: "Withholding tax you deduct", type: "select", options: [...WHT_DEDUCTED_OPTIONS], hint: "Kept back from the supplier and paid to the NRS by the 21st of next month. Small businesses (turnover ₦25 million or less) need not deduct." },
     ],
     columns: [
       { key: "date", label: "Date", kind: "date" }, { key: "supplier", label: "Supplier" }, { key: "item", label: "Item" },
@@ -123,8 +127,8 @@ export const BOOKS: Record<BookKey, BookDef> = {
     ],
   },
   payroll: {
-    title: "Payroll", singular: "payroll entry", table: TABLES.payroll,
-    blurb: "Wages and salaries paid to staff and farm hands. Amount is days or hours worked × rate, and is paid out of the cash book.",
+    title: "Day-rate wages", singular: "wage entry", table: TABLES.payroll,
+    blurb: "Casual and seasonal workers paid by the day or hour. Amount is days or hours worked × rate, and is paid out of the cash book. For salaried staff with PAYE and pension, use Staff payroll.",
     fields: [
       { key: "date", label: "Date / period end", type: "date", required: true },
       { key: "staffName", label: "Staff name", type: "text", required: true },

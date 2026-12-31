@@ -1,4 +1,5 @@
 import "server-only";
+import { readSensitive } from "./payroll";
 import { and, desc, eq, inArray, isNotNull, lt, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { APP_NAME, POLICY_VERSION } from "@/lib/brand";
@@ -49,7 +50,12 @@ export async function exportBusinessData(businessId: string) {
       cash: await by(schema.cashEntries), sales: await by(schema.sales), purchases: await by(schema.purchases),
       pettyCash: await by(schema.pettyCash), inventory: await by(schema.inventory), payroll: await by(schema.payroll),
       assets: await by(schema.assets), debtorsAndCreditors: await by(schema.parties),
-      bankStatements: await by(schema.bankStatements), bankStatementLines: await by(schema.bankLines), bankReconciliations: await by(schema.bankReconciliations), onlinePayments: await by(schema.payments),
+      bankStatements: await by(schema.bankStatements), bankStatementLines: await by(schema.bankLines), bankReconciliations: await by(schema.bankReconciliations), onlinePayments: await by(schema.payments), paymentReminders: await by(schema.invoiceReminders), vatReturns: await by(schema.vatReturns),
+    },
+    // Staff records are the business's own; identifiers and bank details are decrypted so they can move to another system.
+    staffPayroll: {
+      employees: (await by<typeof schema.employees.$inferSelect>(schema.employees)).map(({ sensitive, ...e }) => ({ ...e, ...readSensitive({ sensitive }) })),
+      payrolls: await by(schema.payrollRuns), payrollLines: await by(schema.payrollLines),
     },
     customers: await by(schema.customers),
     items: await by(schema.items),
@@ -118,6 +124,7 @@ export async function purgeExpired() {
   const invites = await db.delete(schema.invites)
     .where(or(lt(schema.invites.expiresAt, ago(RETENTION.invitesDays * 864e5)), and(isNotNull(schema.invites.acceptedAt), lt(schema.invites.acceptedAt, ago(RETENTION.invitesDays * 864e5))))).returning({ id: schema.invites.id });
   const challenges = await db.delete(schema.loginChallenges).where(lt(schema.loginChallenges.expiresAt, new Date(now))).returning({ id: schema.loginChallenges.id });
+  const tokens = await db.delete(schema.userTokens).where(or(lt(schema.userTokens.expiresAt, new Date(now)), isNotNull(schema.userTokens.usedAt))).returning({ id: schema.userTokens.id });
   const audit = await db.delete(schema.auditLogs).where(lt(schema.auditLogs.createdAt, ago(RETENTION.auditDays * 864e5))).returning({ id: schema.auditLogs.id });
-  return { sessions: sessions.length, loginChallenges: challenges.length, authAttempts: attempts.length, invites: invites.length, auditLogs: audit.length };
+  return { sessions: sessions.length, loginChallenges: challenges.length, emailTokens: tokens.length, authAttempts: attempts.length, invites: invites.length, auditLogs: audit.length };
 }

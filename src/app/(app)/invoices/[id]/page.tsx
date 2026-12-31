@@ -13,7 +13,9 @@ import { Flash } from "@/components/Flash";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { SubmitButton } from "@/components/SubmitButton";
 import { InvoiceDoc } from "@/components/InvoiceDoc";
-import { deleteInvoice, emailInvoice, newCreditNote, nrsAction, payLinkAction, paymentAction } from "../actions";
+import { deleteInvoice, emailInvoice, newCreditNote, nrsAction, payLinkAction, paymentAction, reminderAction } from "../actions";
+import { reminderBlocker, reminderHistory, toHistory } from "@/lib/reminders";
+import { dayLabel, nextStep } from "@/lib/reminder-math";
 import { CopyField } from "@/components/CopyField";
 import { channelLabel } from "@/lib/payments/providers";
 import { amountDue, invoicePayments, payBlocker, payLabel, payUrl } from "@/lib/payments/service";
@@ -38,6 +40,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
   if (!inv) notFound();
   const editor = can(ctx.role, "accountant");
   const payments = await invoicePayments(b.id, inv.id);
+  const reminders = inv.kind === "credit" ? [] : await reminderHistory(b.id, inv.id);
   const st = inv.nrsStatus;
   const locked = isLocked(inv);
   const reached = (s: string) => ({ validated: ["validated", "signed", "transmitted"], signed: ["signed", "transmitted"], transmitted: ["transmitted"] }[s] ?? []).includes(st);
@@ -152,6 +155,41 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
                       <span className="hint">{fmtDate(p.createdAt)} · {channelLabel(p.channel) || payLabel(p.provider)}</span></div>
                     <div className="r"><b>{money(p.paidAmount ?? p.amount)}</b>{p.fee ? <span className="hint">fee {money(p.fee)}</span> : null}</div>
                     {p.note && <p className="hint">{p.note}{p.status === "review" ? " Check your provider dashboard, then record the money by hand under Payment above." : ""}</p>}
+                  </li>))}</ul>
+              </>)}
+            </section>
+          )}
+
+          {inv.kind !== "credit" && (
+            <section className="panel" id="reminders">
+              <div className="panel-h"><h2>Reminders</h2>
+                <span className={`chip dot ${!b.remindersOn || inv.remindersPaused ? "" : "ok"}`}>{!b.remindersOn ? "Off" : inv.remindersPaused ? "Paused" : "On"}</span></div>
+              {(() => {
+                const auto = reminderBlocker(b, inv, true);
+                const manual = reminderBlocker(b, inv, false);
+                const next = !auto && inv.dueDate ? nextStep(inv.dueDate, todayISO(), b.reminderDays ?? [], toHistory(reminders)) : null;
+                return (<>
+                  <p className="small" style={{ marginTop: 0 }}>
+                    {next ? <>Next reminder: <b>{next.on === todayISO() ? "this morning's run" : fmtDate(next.on)}</b> ({dayLabel(next.day).toLowerCase()} the due date) to {inv.customer.email}.</>
+                      : !b.remindersOn ? <>Automatic reminders are off.{can(ctx.role, "owner") && <> <Link href="/settings#reminders">Turn them on</Link></>}</>
+                      : auto ? auto : "No more automatic reminders are scheduled for this invoice."}
+                  </p>
+                  {editor && (
+                    <div className="row end" style={{ gap: 8 }}>
+                      {b.remindersOn && !manual && <form action={reminderAction}><Hidden /><input type="hidden" name="op" value={inv.remindersPaused ? "resume" : "pause"} /><SubmitButton className="" pendingLabel="Saving…">{inv.remindersPaused ? "Resume reminders" : "Pause reminders"}</SubmitButton></form>}
+                      {!manual && mailConfigured() && <form action={reminderAction}><Hidden /><input type="hidden" name="op" value="now" /><SubmitButton pendingLabel="Sending…">Send reminder now</SubmitButton></form>}
+                    </div>
+                  )}
+                </>);
+              })()}
+              {reminders.length > 0 && (<>
+                <h3 className="attempts-h">Sent</h3>
+                <ul className="attempts">{reminders.map((r) => (
+                  <li key={r.id}>
+                    <div><span className={`chip dot ${r.status === "sent" ? "ok" : r.status === "failed" ? "bad" : ""}`}>{r.status === "sent" ? "Sent" : r.status === "failed" ? "Failed" : "Sending"}</span>
+                      <span className="hint">{fmtDate(r.createdAt)} · {r.day === null ? "Sent by hand" : `${dayLabel(r.day)}${r.day ? " due date" : ""}`}</span></div>
+                    <div className="r"><b>{money(r.amountDue)}</b><span className="hint">{r.sentTo}</span></div>
+                    {r.error && <p className="hint">{r.error}</p>}
                   </li>))}</ul>
               </>)}
             </section>

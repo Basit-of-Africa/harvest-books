@@ -50,7 +50,7 @@ export function payBlocker(b: Pick<Business, "payProvider">, inv: Pick<Invoice, 
   return null;
 }
 
-export async function enablePayLink(b: Business, inv: Invoice, userId: string): Promise<string> {
+export async function enablePayLink(b: Business, inv: Invoice, userId: string | null): Promise<string> {
   const why = payBlocker(b, inv);
   if (why) throw new Error(why);
   if (inv.payToken) return inv.payToken;

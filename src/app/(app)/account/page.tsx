@@ -12,6 +12,7 @@ import { PASSWORD_HINT } from "@/components/Consent";
 import { RegenerateForm } from "@/components/TwoFactor";
 import { businessesRequiring2fa } from "@/lib/mfa";
 import { regenerateRecoveryCodes } from "../../(auth)/two-factor/actions";
+import { sendVerification } from "../../(auth)/actions";
 import { changePassword, deleteMyAccount, deleteThisBusiness, revokeOtherSessions, revokeSession, turnOffTwoFactor, updateName } from "./actions";
 
 export const metadata = { title: "Privacy and security" };
@@ -27,7 +28,7 @@ const ACTION_LABEL: Record<string, string> = {
   "team.joined": "Joined the business", "business.created": "Created the business", "business.updated": "Changed business setup",
   "nrs.credentials_saved": "Saved NRS connection", "nrs.credentials_cleared": "Removed NRS credentials", "invoice.validated": "Validated an invoice with NRS",
   "invoice.signed": "Signed an invoice", "invoice.transmitted": "Transmitted an invoice", "invoice.deleted": "Deleted a draft invoice",
-  "invoice.emailed": "Emailed an invoice", "data.export_book": "Exported a book to CSV", "data.export_report": "Downloaded a report", "bank.imported": "Imported a bank statement", "bank.statement_deleted": "Removed a bank statement", "bank.entry_created": "Added a cash book entry from the bank statement", "bank.reconciled": "Completed a bank reconciliation", "payment.settings_saved": "Changed online payment settings", "payment.settings_cleared": "Removed payment keys", "payment.link_created": "Made a payment link", "payment.link_disabled": "Turned off a payment link", "payment.received": "Received an online payment", "payment.needs_review": "An online payment needs checking", "data.export_account": "Downloaded personal data",
+  "invoice.emailed": "Emailed an invoice", "data.export_book": "Exported a book to CSV", "data.export_report": "Downloaded a report", "bank.imported": "Imported a bank statement", "bank.statement_deleted": "Removed a bank statement", "bank.entry_created": "Added a cash book entry from the bank statement", "bank.reconciled": "Completed a bank reconciliation", "payment.settings_saved": "Changed online payment settings", "payment.settings_cleared": "Removed payment keys", "payment.link_created": "Made a payment link", "payment.link_disabled": "Turned off a payment link", "payment.received": "Received an online payment", "payment.needs_review": "An online payment needs checking", "invoice.reminder_sent": "Sent a payment reminder", "reminders.settings_saved": "Changed payment reminder settings", "payroll.employee_added": "Added an employee", "payroll.employee_updated": "Updated an employee", "payroll.employee_deleted": "Deleted an employee", "payroll.run_created": "Started a payroll", "payroll.run_approved": "Approved a payroll", "payroll.run_reopened": "Undid a payroll approval", "payroll.run_deleted": "Deleted a draft payroll", "payroll.payment_recorded": "Recorded a payroll payment", "payroll.payment_undone": "Undid a payroll payment", "payroll.settings_saved": "Changed payroll rates", "payroll.payslips_downloaded": "Downloaded payslips", "payroll.payslips_emailed": "Emailed payslips", "payroll.schedule_exported": "Downloaded a payroll schedule", "data.export_account": "Downloaded personal data",
   "data.export_business": "Downloaded the business archive", "account.updated": "Updated profile",
 };
 
@@ -85,6 +86,7 @@ export default async function Account({ searchParams }: { searchParams: Promise<
           <div className="panel-h"><h2><ShieldCheck size={18} style={{ verticalAlign: -3, marginRight: 8 }} />How your account is protected</h2></div>
           <ul className="checklist">
             <li><span className="tick on" aria-hidden="true" /><span>Encrypted connection (HTTPS with HSTS) on every page</span></li>
+            <li><span className={`tick${me.emailVerifiedAt ? " on" : ""}`} aria-hidden="true" /><span>{me.emailVerifiedAt ? `Email address confirmed ${fmtDate(me.emailVerifiedAt)}, so you can reset your password if you forget it` : <>Email address not confirmed yet. <form action={sendVerification} style={{ display: "inline" }}><button className="linkbtn" type="submit">Send a confirmation link</button></form></>}</span></li>
             <li><span className={`tick${me.totpEnabledAt ? " on" : ""}`} aria-hidden="true" /><span>{me.totpEnabledAt ? "Two-factor sign-in with an authenticator app" : "Two-factor sign-in is off: turn it on below"}</span></li>
             <li><span className="tick on" aria-hidden="true" /><span>Password stored only as a bcrypt hash</span></li>
             <li><span className="tick on" aria-hidden="true" /><span>Sign-in locked for 15 minutes after 5 wrong passwords</span></li>

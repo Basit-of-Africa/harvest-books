@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   pgTable, uuid, text, timestamp, boolean, integer, numeric, date, jsonb, pgEnum, primaryKey, uniqueIndex, index,
 } from "drizzle-orm/pg-core";
@@ -31,8 +32,20 @@ export const users = pgTable("users", {
   /** Time step of the last accepted code, so a code can't be used twice. */
   totpLastStep: integer("totp_last_step").notNull().default(0),
   recoveryCodes: jsonb("recovery_codes").$type<string[]>().notNull().default([]),
+  emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
   createdAt: created(),
 }, (t) => [uniqueIndex("users_email_idx").on(t.email)]);
+
+/** Single-use links sent by email: password reset and email verification. Only a SHA-256 hash of the token is stored. */
+export const userTokens = pgTable("user_tokens", {
+  id: id(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  purpose: text("purpose").notNull(), // reset | verify
+  tokenHash: text("token_hash").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  createdAt: created(),
+}, (t) => [uniqueIndex("user_tokens_hash_idx").on(t.tokenHash), index("user_tokens_user_idx").on(t.userId, t.purpose)]);
 
 export const businesses = pgTable("businesses", {
   id: id(),
@@ -68,6 +81,11 @@ export const businesses = pgTable("businesses", {
   /* Online payments: none | sandbox | paystack | flutterwave, plus AES-GCM encrypted JSON of keys */
   payProvider: text("pay_provider").notNull().default("none"),
   payCredentials: text("pay_credentials").notNull().default(""),
+  /** Rates for staff payroll; see src/lib/payroll-math.ts for the defaults and the law behind them. */
+  payrollSettings: jsonb("payroll_settings").$type<import("@/lib/payroll-math").PayrollSettings>(),
+  /* Payment reminders: emailed to customers on these days relative to the due date (negative = before) */
+  remindersOn: boolean("reminders_on").notNull().default(false),
+  reminderDays: jsonb("reminder_days").$type<number[]>().notNull().default([-3, 0, 7, 30]),
   /** When on, every member must use two-factor sign-in to open this business. */
   require2fa: boolean("require_2fa").notNull().default(false),
   createdAt: created(),
@@ -192,6 +210,8 @@ export const sales = pgTable("sales", {
   unitPrice: money("unit_price").notNull(),
   vat: money("vat").notNull().default(0),
   paymentStatus: text("payment_status").notNull().default("Cash"),
+  /** Withholding tax the customer deducted (their credit note counts against our income tax). */
+  whtType: text("wht_type").notNull().default("None"),
   invoiceId: uuid("invoice_id"),
 }, (t) => [index("sales_biz_date_idx").on(t.businessId, t.date)]);
 
@@ -204,7 +224,24 @@ export const purchases = pgTable("purchases", {
   unitCost: money("unit_cost").notNull(),
   vat: money("vat").notNull().default(0),
   paymentStatus: text("payment_status").notNull().default("Bank transfer"),
+  /** Withholding tax we deducted from the supplier and owe the NRS. */
+  whtType: text("wht_type").notNull().default("None"),
 }, (t) => [index("purch_biz_date_idx").on(t.businessId, t.date)]);
+
+/** A filed monthly VAT return. Filing offsets input VAT against output VAT in the ledger; payment is a cash entry. */
+export const vatReturns = pgTable("vat_returns", {
+  id: id(),
+  businessId: uuid("business_id").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+  period: text("period").notNull(), // YYYY-MM
+  output: money("output").notNull(),
+  input: money("input").notNull(),
+  creditBroughtForward: money("credit_bf").notNull().default(0),
+  payable: money("payable").notNull(),
+  creditCarriedForward: money("credit_cf").notNull().default(0),
+  reference: text("reference").notNull().default(""),
+  filedBy: uuid("filed_by").references(() => users.id, { onDelete: "set null" }),
+  filedAt: timestamp("filed_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("vat_returns_biz_period_idx").on(t.businessId, t.period)]);
 
 export const pettyCash = pgTable("petty_cash", {
   ...bookCols(),
@@ -388,6 +425,7 @@ export const invoices = pgTable("invoices", {
   emailedAt: timestamp("emailed_at", { withTimezone: true }),
   /** Unguessable token in the public payment link; empty when the link is off. */
   payToken: text("pay_token"),
+  remindersPaused: boolean("reminders_paused").notNull().default(false),
   example: boolean("example").notNull().default(false),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: created(),
@@ -431,3 +469,100 @@ export const nrsLogs = pgTable("nrs_logs", {
   durationMs: integer("duration_ms"),
   createdAt: created(),
 }, (t) => [index("nrs_logs_inv_idx").on(t.invoiceId)]);
+
+/**
+ * Reminder emails sent (or tried) for an invoice. A row is claimed as "sending" before the email goes out,
+ * and the partial unique index means each scheduled step can only be claimed once, even if two runs overlap.
+ */
+export const invoiceReminders = pgTable("invoice_reminders", {
+  id: id(),
+  businessId: biz(),
+  invoiceId: uuid("invoice_id").notNull().references(() => invoices.id, { onDelete: "cascade" }),
+  /** Days from the due date for a scheduled reminder; null for one sent by hand. */
+  day: integer("day"),
+  status: text("status").notNull().default("sending"), // sending | sent | failed
+  sentTo: text("sent_to").notNull().default(""),
+  amountDue: money("amount_due").notNull().default(0),
+  error: text("error").notNull().default(""),
+  sentBy: uuid("sent_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: created(),
+}, (t) => [
+  uniqueIndex("invoice_reminders_step_idx").on(t.invoiceId, t.day).where(sql`${t.day} is not null and ${t.status} in ('sending', 'sent')`),
+  index("invoice_reminders_invoice_idx").on(t.businessId, t.invoiceId),
+]);
+
+/* ---------- staff payroll ---------- */
+
+/** Salaried staff. Identifiers and bank details are sealed (AES-256-GCM) in `sensitive`. */
+export const employees = pgTable("employees", {
+  id: id(),
+  businessId: biz(),
+  staffId: text("staff_id").notNull().default(""),
+  name: text("name").notNull(),
+  email: text("email").notNull().default(""),
+  phone: text("phone").notNull().default(""),
+  jobTitle: text("job_title").notNull().default(""),
+  /** State of residence: PAYE goes to that state's internal revenue service. */
+  taxState: text("tax_state").notNull().default(""),
+  startDate: date("start_date"),
+  endDate: date("end_date"),
+  basic: money("basic").notNull().default(0),
+  housing: money("housing").notNull().default(0),
+  transport: money("transport").notNull().default(0),
+  otherAllowances: money("other_allowances").notNull().default(0),
+  annualRent: money("annual_rent").notNull().default(0),
+  annualReliefs: money("annual_reliefs").notNull().default(0),
+  pension: boolean("pension").notNull().default(true),
+  nhf: boolean("nhf").notNull().default(true),
+  /** Sealed JSON: { tin, rsaPin, pfa, nhfNumber, bankName, accountNumber, accountName } */
+  sensitive: text("sensitive").notNull().default(""),
+  createdAt: created(),
+}, (t) => [index("employees_biz_idx").on(t.businessId, t.name)]);
+
+/** One payroll per business per month. Status: draft (editable), approved (posted to the books). Paid is shown from the cash book. */
+export const payrollRuns = pgTable("payroll_runs", {
+  id: id(),
+  businessId: biz(),
+  period: text("period").notNull(), // YYYY-MM
+  payDate: date("pay_date").notNull(),
+  status: text("status").notNull().default("draft"),
+  settings: jsonb("settings").$type<import("@/lib/payroll-math").PayrollSettings>().notNull(),
+  approvedAt: timestamp("approved_at", { withTimezone: true }),
+  approvedBy: uuid("approved_by").references(() => users.id, { onDelete: "set null" }),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: created(),
+}, (t) => [uniqueIndex("payroll_runs_period_idx").on(t.businessId, t.period)]);
+
+/** One employee's pay for a run. Figures are stored as calculated, so payslips never change after approval. */
+export const payrollLines = pgTable("payroll_lines", {
+  id: id(),
+  businessId: biz(),
+  runId: uuid("run_id").notNull().references(() => payrollRuns.id, { onDelete: "cascade" }),
+  employeeId: uuid("employee_id").notNull().references(() => employees.id, { onDelete: "restrict" }),
+  name: text("name").notNull(),
+  staffId: text("staff_id").notNull().default(""),
+  taxState: text("tax_state").notNull().default(""),
+  basic: money("basic").notNull().default(0),
+  housing: money("housing").notNull().default(0),
+  transport: money("transport").notNull().default(0),
+  otherAllowances: money("other_allowances").notNull().default(0),
+  oneOff: money("one_off").notNull().default(0),
+  oneOffNote: text("one_off_note").notNull().default(""),
+  otherDeductions: money("other_deductions").notNull().default(0),
+  deductionNote: text("deduction_note").notNull().default(""),
+  annualRent: money("annual_rent").notNull().default(0),
+  annualReliefs: money("annual_reliefs").notNull().default(0),
+  pensionOn: boolean("pension_on").notNull().default(true),
+  nhfOn: boolean("nhf_on").notNull().default(true),
+  gross: money("gross").notNull().default(0),
+  pensionEmployee: money("pension_employee").notNull().default(0),
+  pensionEmployer: money("pension_employer").notNull().default(0),
+  nhf: money("nhf").notNull().default(0),
+  rentRelief: money("rent_relief").notNull().default(0),
+  chargeable: money("chargeable").notNull().default(0),
+  paye: money("paye").notNull().default(0),
+  exempt: boolean("exempt").notNull().default(false),
+  nsitf: money("nsitf").notNull().default(0),
+  net: money("net").notNull().default(0),
+  employerCost: money("employer_cost").notNull().default(0),
+}, (t) => [uniqueIndex("payroll_lines_emp_idx").on(t.runId, t.employeeId), index("payroll_lines_biz_idx").on(t.businessId, t.employeeId)]);

@@ -5,7 +5,9 @@ import { decryptCredentials, PROVIDERS } from "@/lib/nrs/providers";
 import { Flash } from "@/components/Flash";
 import { SubmitButton } from "@/components/SubmitButton";
 import { ConfirmButton } from "@/components/ConfirmButton";
-import { addAccount, clearNrsSecrets, clearPayments, saveBusiness, saveNrsConnection, savePayments } from "./actions";
+import { addAccount, clearNrsSecrets, clearPayments, saveBusiness, saveNrsConnection, savePayments, saveReminders } from "./actions";
+import { REMINDER_DAYS, dayLabel } from "@/lib/reminder-math";
+import { mailConfigured } from "@/lib/mail";
 import { PAY_PROVIDERS } from "@/lib/payments/providers";
 import { appUrl, payLabel, readPayCredentials } from "@/lib/payments/service";
 import { CopyField } from "@/components/CopyField";
@@ -122,6 +124,25 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           {owner && <div className="row end"><SubmitButton pendingLabel="Saving…">Save payments</SubmitButton></div>}
         </form>
         {owner && b.payCredentials && <form action={clearPayments} className="row end" style={{ marginTop: 8 }}><ConfirmButton confirmLabel="Confirm remove">Remove saved keys</ConfirmButton></form>}
+      </section>
+
+      <section className="panel" id="reminders">
+        <div className="panel-h"><h2>Payment reminders</h2><span className={`chip dot ${b.remindersOn ? "ok" : ""}`}>{b.remindersOn ? "On" : "Off"}</span></div>
+        <p className="small muted" style={{ marginTop: 0, marginBottom: 16 }}>Email customers about signed invoices that aren&apos;t paid yet, on the days you choose around the due date. Each email shows the amount still owed, your bank details, and the payment link when online payments are on. Reminders stop as soon as an invoice is paid.</p>
+        {!mailConfigured() && <p className="note warn">Email sending is not set up on this server, so reminders can&apos;t go out yet. Ask whoever runs the app to add the SMTP settings.</p>}
+        <form action={saveReminders} className="grid">
+          <label className="row" style={{ gap: 10, alignItems: "flex-start", flexWrap: "nowrap", cursor: owner ? "pointer" : "default" }}>
+            <input type="checkbox" name="remindersOn" defaultChecked={b.remindersOn} disabled={!owner} style={{ width: "auto", flex: "none", marginTop: 4 }} />
+            <span><b>Send reminders automatically</b><br /><span className="small muted">Sent each morning. A customer never gets two for the same invoice within two days.</span></span>
+          </label>
+          <fieldset className="days" disabled={!owner}><legend>Send on</legend>
+            {REMINDER_DAYS.map((d) => (
+              <label key={d} className="day"><input type="checkbox" name="reminderDays" value={d} defaultChecked={(b.reminderDays ?? []).includes(d)} /><span>{dayLabel(d)}</span></label>
+            ))}
+          </fieldset>
+          <span className="hint">Turning reminders on for invoices that are already late sends one reminder for the latest step, not one for every step missed. You can pause reminders on any single invoice.</span>
+          {owner && <div className="row end"><SubmitButton pendingLabel="Saving…">Save reminders</SubmitButton></div>}
+        </form>
       </section>
 
       <section className="panel" id="accounts">

@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC = ["/login", "/signup", "/invite", "/privacy", "/terms", "/api/health", "/api/cron", "/pay", "/api/payments"];
+const PUBLIC = ["/login", "/signup", "/forgot", "/reset", "/verify", "/invite", "/privacy", "/terms", "/api/health", "/api/cron", "/pay", "/api/payments"];
 const SESSION_COOKIES = ["__Host-ft_session", "ft_session"];
 
 /**
@@ -46,7 +46,8 @@ export function middleware(req: NextRequest) {
   res.headers.set("content-security-policy", csp);
   // Signed-in pages hold financial and personal data: keep them out of shared caches and the back-forward cache.
   if (!isPublic) res.headers.set("cache-control", "private, no-store");
-  if (payPage) {
+  // Pay, reset and confirm links carry their secret in the URL: never cache them or send them on to another site.
+  if (payPage || pathname.startsWith("/reset/") || pathname.startsWith("/verify/")) {
     res.headers.set("cache-control", "private, no-store");
     res.headers.set("x-robots-tag", "noindex, nofollow");
     res.headers.set("referrer-policy", "no-referrer"); // the link itself is the secret: never send it to another site

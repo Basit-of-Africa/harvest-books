@@ -36,6 +36,34 @@
       "when": 1798291809766,
       "tag": "0004_online_payments",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798293827614,
+      "tag": "0005_payment_reminders",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798327597010,
+      "tag": "0006_staff_payroll",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798754662259,
+      "tag": "0007_email_tokens",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798755091140,
+      "tag": "0008_vat_and_wht",
+      "breakpoints": true
     }
   ]
 }

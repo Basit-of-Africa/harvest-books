@@ -4,7 +4,8 @@ import { requireBusiness } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { APP_NAME, APP_TAGLINE, POLICY_VERSION } from "@/lib/brand";
 import { AppShell } from "@/components/AppShell";
-import { signOut, switchBusiness } from "../(auth)/actions";
+import { sendVerification, signOut, switchBusiness } from "../(auth)/actions";
+import { mailConfigured } from "@/lib/mail";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const ctx = await requireBusiness();
@@ -23,6 +24,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       signOut={signOut}
       switchBusiness={switchBusiness}
     >
+      {!ctx.user.emailVerified && mailConfigured() && (
+        <div className="note" role="status" style={{ margin: "0 0 18px" }}>Please confirm your email address ({ctx.user.email}) so you can reset your password if you ever forget it.{" "}
+          <form action={sendVerification} style={{ display: "inline" }}><button className="linkbtn" type="submit">Send the link again</button></form></div>
+      )}
       {children}
     </AppShell>
   );
