@@ -1,0 +1,1 @@
+ALTER TABLE "businesses" ADD COLUMN "fy_start_month" integer DEFAULT 1 NOT NULL;

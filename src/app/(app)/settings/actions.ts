@@ -23,6 +23,7 @@ export async function saveBusiness(fd: FormData) {
   if (fd.has("country")) patch.country = str(fd, "country").toUpperCase().slice(0, 2);
   for (const k of ["invPrefix", "crnPrefix", "dbnPrefix"]) if (fd.has(k)) patch[k] = str(fd, k).replace(/[^A-Za-z]/g, "").toUpperCase() || undefined;
   if (fd.has("vatRate")) { const v = toNum(str(fd, "vatRate")); if (v < 0 || v > 100) back("/settings", "err", "VAT rate must be between 0 and 100."); patch.vatRate = v; }
+  if (fd.has("fyStartMonth")) { const m = Number(str(fd, "fyStartMonth")); if (Number.isInteger(m) && m >= 1 && m <= 12) patch.fyStartMonth = m; }
   if (fd.has("brandColor")) { const c = str(fd, "brandColor"); if (/^#[0-9a-f]{6}$/i.test(c)) patch.brandColor = c; }
   if (patch.name === "") back("/settings", "err", "The business name cannot be empty.");
   if (patch.nrsServiceId && !/^[A-Za-z0-9]{8}$/.test(patch.nrsServiceId)) back("/settings", "err", "The NRS Service ID must be exactly 8 letters or numbers.");

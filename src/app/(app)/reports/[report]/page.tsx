@@ -18,8 +18,9 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
   const { report } = await params;
   if (!isReportId(report)) notFound();
   const ctx = await requireBusiness();
-  const p = readParams(await searchParams);
-  const rep = await runReport(ctx.business.id, report, p);
+  const fy = ctx.business.fyStartMonth;
+  const p = readParams(await searchParams, fy);
+  const rep = await runReport(ctx.business.id, report, p, fy);
   const isPeriod = report === "profit-and-loss";
   const qs = new URLSearchParams(isPeriod ? { from: p.from, to: p.to, compare: p.compare } : { to: p.to }).toString();
   const width = rep.columns.length + 1;
@@ -51,7 +52,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
       </form>
       {isPeriod && (
         <nav className="seg no-print" aria-label="Quick periods">
-          {presets().map((pr) => (
+          {presets(undefined, fy).map((pr) => (
             <Link key={pr.id} href={`?from=${pr.from}&to=${pr.to}&compare=${p.compare}`} aria-current={pr.from === p.from && pr.to === p.to ? "true" : undefined}>{pr.label}</Link>
           ))}
         </nav>

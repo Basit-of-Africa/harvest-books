@@ -4,7 +4,7 @@ import { db, schema } from "@/db";
 import { ACC } from "./accounts";
 import { accountBalances } from "./summary";
 import { fmtDate, r2, toNum } from "./format";
-import { buildAgedReport, buildBalanceSheet, buildProfitAndLoss, previousPeriod, type Report } from "./report-math";
+import { buildAgedReport, buildBalanceSheet, buildProfitAndLoss, previousPeriod, type Report, fyName, fyStart } from "./report-math";
 
 export const REPORTS = {
   "profit-and-loss": { title: "Profit and loss", blurb: "Revenue, cost of sales and expenses for a period, with gross and net profit. Compare with the previous period or last year." },
@@ -37,11 +37,11 @@ export async function profitAndLoss(businessId: string, p: ReportParams): Promis
   });
 }
 
-/** Financial year assumed to run January to December. */
-export async function balanceSheet(businessId: string, asAt: string): Promise<Report> {
-  const yearStart = `${asAt.slice(0, 4)}-01-01`;
+/** "This year's profit" runs from the start of the business's financial year. */
+export async function balanceSheet(businessId: string, asAt: string, fyStartMonth = 1): Promise<Report> {
+  const yearStart = fyStart(asAt, fyStartMonth);
   const [all, ytd] = await Promise.all([accountBalances(businessId, undefined, asAt), accountBalances(businessId, yearStart, asAt)]);
-  return buildBalanceSheet(all, ytd, { subtitle: `At ${fmtDate(asAt)}`, yearLabel: `${asAt.slice(0, 4)} to date` });
+  return buildBalanceSheet(all, ytd, { subtitle: `At ${fmtDate(asAt)}`, yearLabel: fyStartMonth === 1 ? `${asAt.slice(0, 4)} to date` : `Financial year ${fyName(yearStart)} to date` });
 }
 
 /** Open debtors or creditors at a date, counting only payments dated on or before it. */
@@ -63,10 +63,10 @@ export async function aged(businessId: string, kind: "receivables" | "payables",
   );
 }
 
-export async function runReport(businessId: string, id: ReportId, p: ReportParams): Promise<Report> {
+export async function runReport(businessId: string, id: ReportId, p: ReportParams, fyStartMonth = 1): Promise<Report> {
   switch (id) {
     case "profit-and-loss": return profitAndLoss(businessId, p);
-    case "balance-sheet": return balanceSheet(businessId, p.to);
+    case "balance-sheet": return balanceSheet(businessId, p.to, fyStartMonth);
     case "aged-receivables": return aged(businessId, "receivables", p.to);
     case "aged-payables": return aged(businessId, "payables", p.to);
   }

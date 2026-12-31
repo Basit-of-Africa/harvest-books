@@ -75,6 +75,9 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           <F k="nrsBusinessId" label="NRS Business ID" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" hint="36-character ID" autoComplete="off" />
           <F k="nrsServiceId" label="NRS Service ID" maxLength={8} hint="8 characters; part of every IRN" autoComplete="off" />
           <F k="vatRate" label="Standard VAT rate (%)" type="number" step="0.01" />
+          <label className="f" htmlFor="s-fy">Financial year starts in<select id="s-fy" name="fyStartMonth" defaultValue={b.fyStartMonth} disabled={!owner}>
+            {Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>{new Date(Date.UTC(2026, i, 1)).toLocaleDateString("en-GB", { month: "long", timeZone: "UTC" })}</option>)}
+          </select><span className="hint">Used by reports and the dashboard. PAYE returns stay on the calendar year.</span></label>
           <F k="invPrefix" label="Invoice number prefix" hint="Letters only, e.g. INV" />
           <F k="crnPrefix" label="Credit note prefix" /><F k="dbnPrefix" label="Debit note prefix" />
           <F k="codeInvoice" label="Invoice type code" /><F k="codeCredit" label="Credit note type code" /><F k="codeDebit" label="Debit note type code" />

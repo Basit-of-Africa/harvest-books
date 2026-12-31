@@ -84,6 +84,8 @@ export const businesses = pgTable("businesses", {
   /** Rates for staff payroll; see src/lib/payroll-math.ts for the defaults and the law behind them. */
   payrollSettings: jsonb("payroll_settings").$type<import("@/lib/payroll-math").PayrollSettings>(),
   /* Payment reminders: emailed to customers on these days relative to the due date (negative = before) */
+  /** Month the financial year starts in (1 = January). Used by reports and the dashboard; PAYE stays on the calendar year. */
+  fyStartMonth: integer("fy_start_month").notNull().default(1),
   /** Books are closed up to and including this date: nothing dated on or before it can be added, changed or deleted. */
   lockDate: date("lock_date"),
   /** Feature modules switched on for this business (see src/lib/modules.ts). */
