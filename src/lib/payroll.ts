@@ -4,7 +4,7 @@ import { db, schema, type Tx } from "@/db";
 import { ACC, accountIds, seedChart } from "./accounts";
 import { seal, unseal } from "./crypto";
 import { r2, toNum } from "./format";
-import { computeLine, DEFAULT_PAYROLL_SETTINGS, lastDayOf, periodLabel, runTotals, type PayrollSettings, type RunTotals } from "./payroll-math";
+import { computeLine, DEFAULT_PAYROLL_SETTINGS, lastDayOf, periodLabel, runTotals, yearRows, type PayrollSettings, type RunTotals, type YearLine } from "./payroll-math";
 import { postBookRecord, unpostBookRecord, writeJournal } from "./posting";
 
 type Business = typeof schema.businesses.$inferSelect;
@@ -214,4 +214,25 @@ export async function runSummaries(businessId: string) {
     const owing = (["net", ...REMIT_KINDS] as RemitKind[]).filter((k) => REMIT[k].amount(t) > 0 && !paid.has(k));
     return { ...r, staff: mine.length, totals: t, paid, owing };
   });
+}
+
+/** Approved payroll lines for a calendar year, for the annual PAYE return and the ITF estimate. */
+export async function yearSummary(businessId: string, year: number) {
+  const rows = await db.select({ l: schema.payrollLines, period: schema.payrollRuns.period }).from(schema.payrollLines)
+    .innerJoin(schema.payrollRuns, eq(schema.payrollRuns.id, schema.payrollLines.runId))
+    .where(and(eq(schema.payrollRuns.businessId, businessId), eq(schema.payrollRuns.status, "approved"), like(schema.payrollRuns.period, `${year}-%`)));
+  const lines: YearLine[] = rows.map(({ l, period }) => ({ employeeId: l.employeeId, name: l.name, staffId: l.staffId, taxState: l.taxState, period, gross: toNum(l.gross), pensionEmployee: toNum(l.pensionEmployee), nhf: toNum(l.nhf), rentRelief: toNum(l.rentRelief), paye: toNum(l.paye), employerCost: toNum(l.employerCost) }));
+  const perMonth = new Map<string, number>();
+  for (const l of lines) perMonth.set(l.period, (perMonth.get(l.period) ?? 0) + 1);
+  const [{ income }] = await db.select({ income: sql<string>`coalesce(sum(${schema.journalLines.credit} - ${schema.journalLines.debit}), 0)` }).from(schema.journalLines)
+    .innerJoin(schema.journalEntries, eq(schema.journalEntries.id, schema.journalLines.entryId))
+    .innerJoin(schema.accounts, eq(schema.accounts.id, schema.journalLines.accountId))
+    .where(and(eq(schema.journalEntries.businessId, businessId), eq(schema.accounts.type, "income"), sql`${schema.journalEntries.date} between ${`${year}-01-01`} and ${`${year}-12-31`}`));
+  const empIds = [...new Set(lines.map((l) => l.employeeId))];
+  const emps = empIds.length ? await db.select().from(schema.employees).where(and(eq(schema.employees.businessId, businessId), inArray(schema.employees.id, empIds))) : [];
+  const tin = new Map(emps.map((e) => [e.id, readSensitive(e).tin ?? ""]));
+  return {
+    year, rows: yearRows(lines).map((r) => ({ ...r, tin: tin.get(r.employeeId) ?? "" })), months: perMonth.size,
+    maxStaff: Math.max(0, ...perMonth.values()), totalGross: r2(lines.reduce((s, l) => s + l.gross, 0)), turnover: r2(toNum(income)),
+  };
 }

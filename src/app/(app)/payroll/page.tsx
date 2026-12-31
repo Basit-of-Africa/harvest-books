@@ -30,7 +30,7 @@ export default async function Payroll({ searchParams }: { searchParams: Promise<
       <div className="head">
         <div className="titles"><h1>Staff payroll</h1>
           <p className="lede">Monthly salaries with PAYE, pension, NHF and NSITF worked out under the Nigeria Tax Act 2025 and the Pension Reform Act. Approving a payroll posts it to your books; payslips and remittance schedules are ready to download. For day-rate casual workers, keep using the <Link href="/books/payroll">day-rate wages book</Link>.</p></div>
-        <Link className="btn" href="/payroll/employees"><Users />Employees</Link>
+        <span className="row" style={{ gap: 8 }}><Link className="btn ghost" href="/payroll/annual"><CalendarClock />Annual PAYE and ITF</Link><Link className="btn" href="/payroll/employees"><Users />Employees</Link></span>
       </div>
       <Flash ok={sp.ok} err={sp.err} />
 
