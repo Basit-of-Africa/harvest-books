@@ -12,6 +12,7 @@ import { PASSWORD_HINT } from "@/components/Consent";
 import { RegenerateForm } from "@/components/TwoFactor";
 import { businessesRequiring2fa } from "@/lib/mfa";
 import { regenerateRecoveryCodes } from "../../(auth)/two-factor/actions";
+import { sendVerification } from "../../(auth)/actions";
 import { changePassword, deleteMyAccount, deleteThisBusiness, revokeOtherSessions, revokeSession, turnOffTwoFactor, updateName } from "./actions";
 
 export const metadata = { title: "Privacy and security" };
@@ -85,6 +86,7 @@ export default async function Account({ searchParams }: { searchParams: Promise<
           <div className="panel-h"><h2><ShieldCheck size={18} style={{ verticalAlign: -3, marginRight: 8 }} />How your account is protected</h2></div>
           <ul className="checklist">
             <li><span className="tick on" aria-hidden="true" /><span>Encrypted connection (HTTPS with HSTS) on every page</span></li>
+            <li><span className={`tick${me.emailVerifiedAt ? " on" : ""}`} aria-hidden="true" /><span>{me.emailVerifiedAt ? `Email address confirmed ${fmtDate(me.emailVerifiedAt)}, so you can reset your password if you forget it` : <>Email address not confirmed yet. <form action={sendVerification} style={{ display: "inline" }}><button className="linkbtn" type="submit">Send a confirmation link</button></form></>}</span></li>
             <li><span className={`tick${me.totpEnabledAt ? " on" : ""}`} aria-hidden="true" /><span>{me.totpEnabledAt ? "Two-factor sign-in with an authenticator app" : "Two-factor sign-in is off: turn it on below"}</span></li>
             <li><span className="tick on" aria-hidden="true" /><span>Password stored only as a bcrypt hash</span></li>
             <li><span className="tick on" aria-hidden="true" /><span>Sign-in locked for 15 minutes after 5 wrong passwords</span></li>
