@@ -21,7 +21,7 @@ export async function generateMetadata({ params }: { params: Promise<{ book: str
 const SOURCE_LABEL: Record<string, [string, string]> = {
   sale: ["Sales book", "/books/sales"], purchase: ["Purchases book", "/books/purchases"], payroll: ["Day-rate wages", "/books/payroll"],
   petty: ["Petty cash", "/books/petty"], asset: ["Asset register", "/books/assets"], invoice: ["E-invoice", "/invoices"], party_payment: ["Payment", "/books/parties"],
-  payrun_pay: ["Staff payroll", "/payroll"], payrun_remit: ["Staff payroll", "/payroll"],
+  payrun_pay: ["Staff payroll", "/payroll"], payrun_remit: ["Staff payroll", "/payroll"], vat_pay: ["VAT return", "/tax"], wht_remit: ["Withholding tax", "/tax"],
 };
 
 export default async function BookPage({ params, searchParams }: { params: Promise<{ book: string }>; searchParams: Promise<Record<string, string>> }) {
@@ -36,7 +36,7 @@ export default async function BookPage({ params, searchParams }: { params: Promi
   const paying = book === "parties" && sp.pay ? rows.find((r) => r.id === sp.pay) : undefined;
 
   const locked = (r: Record<string, any>) =>
-    (book === "cash" && r.sourceType && ((GENERATED_CASH as readonly string[]).includes(r.sourceType) || String(r.sourceType).startsWith("payrun"))) || (book === "parties" && !!r.sourceType) || (book === "sales" && !!r.invoiceId);
+    (book === "cash" && r.sourceType && ((GENERATED_CASH as readonly string[]).includes(r.sourceType) || String(r.sourceType).startsWith("payrun") || r.sourceType === "vat_pay" || r.sourceType === "wht_remit")) || (book === "parties" && !!r.sourceType) || (book === "sales" && !!r.invoiceId);
 
   const input = (f: Field) => {
     const id = `f-${f.key}`;
@@ -65,7 +65,7 @@ export default async function BookPage({ params, searchParams }: { params: Promi
     if (c.key === "status") return <span className={`chip dot ${v === "Settled" ? "ok" : v === "Overdue" ? "bad" : v === "Credit" ? "stamp" : "warn"}`}>{v}</span>;
     if (c.key === "kind") return <span className={`chip ${v === "Debtor" ? "ledger" : "stamp"}`}>{v}</span>;
     const src = r.sourceType ? SOURCE_LABEL[r.sourceType] : r.invoiceId ? SOURCE_LABEL.invoice : null;
-    return <>{v}{first && r.example && <> <span className="chip">Example</span></>}{first && src && <> <Link className="chip stamp" href={r.invoiceId ? `/invoices/${r.invoiceId}` : r.sourceType === "invoice" ? `/invoices/${r.sourceId}` : String(r.sourceType).startsWith("payrun") ? `/payroll/${String(r.sourceId).split(":")[0]}` : src[1]}>{src[0]}</Link></>}</>;
+    return <>{v}{first && r.example && <> <span className="chip">Example</span></>}{first && src && <> <Link className="chip stamp" href={r.invoiceId ? `/invoices/${r.invoiceId}` : r.sourceType === "invoice" ? `/invoices/${r.sourceId}` : String(r.sourceType).startsWith("payrun") ? `/payroll/${String(r.sourceId).split(":")[0]}` : r.sourceType === "wht_remit" ? `/tax?period=${r.sourceId}` : src[1]}>{src[0]}</Link></>}</>;
   };
   const actions = (r: Record<string, any>) => <>
     {book === "parties" && r.outstanding > 0 && <Link className="btn ghost" href={`/books/parties?pay=${r.id}#pay`}>{r.kind === "Debtor" ? "Receive" : "Pay"}</Link>}

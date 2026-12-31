@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   ArrowRightLeft, Banknote, BookOpen, Boxes, Building2, CalendarClock, FileBarChart, FileText, Landmark, HandCoins, LayoutDashboard, LogOut, Menu, Plus, Receipt,
-  Scale, Settings, ShieldCheck, ShoppingCart, Sprout, Tractor, UserCog, Users, Wallet, X,
+  Scale, Settings, ShieldCheck, ShoppingCart, Sprout, Tractor, UserCog, Users, Wallet, X, Percent,
   IdCard,
 } from "lucide-react";
 import { NavLink } from "./NavLink";
@@ -83,6 +83,7 @@ export function AppShell({ appName, tagline, user, role, business, memberships, 
           <NavLink href="/reports/balance-sheet" icon={<Landmark />} onNavigate={close}>Balance sheet</NavLink>
           <NavLink href="/reports/aged-receivables" icon={<CalendarClock />} onNavigate={close}>Aged receivables</NavLink>
           <NavLink href="/reports/aged-payables" icon={<Wallet />} onNavigate={close}>Aged payables</NavLink>
+          <NavLink href="/tax" icon={<Percent />} onNavigate={close}>VAT and WHT</NavLink>
         </nav>
         <nav className="navgroup" aria-label="Accounts and setup">
           <h4>Accounts and setup</h4>
