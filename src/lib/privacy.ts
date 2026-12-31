@@ -50,7 +50,7 @@ export async function exportBusinessData(businessId: string) {
       cash: await by(schema.cashEntries), sales: await by(schema.sales), purchases: await by(schema.purchases),
       pettyCash: await by(schema.pettyCash), inventory: await by(schema.inventory), payroll: await by(schema.payroll),
       assets: await by(schema.assets), debtorsAndCreditors: await by(schema.parties),
-      bankStatements: await by(schema.bankStatements), bankStatementLines: await by(schema.bankLines), bankReconciliations: await by(schema.bankReconciliations), onlinePayments: await by(schema.payments), paymentReminders: await by(schema.invoiceReminders),
+      bankStatements: await by(schema.bankStatements), bankStatementLines: await by(schema.bankLines), bankReconciliations: await by(schema.bankReconciliations), onlinePayments: await by(schema.payments), paymentReminders: await by(schema.invoiceReminders), vatReturns: await by(schema.vatReturns),
     },
     // Staff records are the business's own; identifiers and bank details are decrypted so they can move to another system.
     staffPayroll: {
