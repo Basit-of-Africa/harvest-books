@@ -56,14 +56,14 @@ export default async function Tax({ searchParams }: { searchParams: Promise<Reco
           </span>
         </div>
         {vat.changedSinceFiling && <p className="note warn">Your books have changed since this return was filed: they now show output VAT {money(vat.live.output)} and input VAT {money(vat.live.input)}. If the filed return was wrong, file a correction on the NRS portal, then reopen and refile it here.</p>}
-        <table className="data kv-table">
+        <div className="scroll-x"><table className="data kv-table">
           <tbody>
             <tr><th scope="row">Output VAT on sales and invoices</th><td className="num">{money(shown.output)}</td></tr>
             <tr><th scope="row">Less input VAT on purchases</th><td className="num">({money(shown.input)})</td></tr>
             {shown.creditBroughtForward > 0 && <tr><th scope="row">Less credit brought forward</th><td className="num">({money(shown.creditBroughtForward)})</td></tr>}
             <tr className="total"><th scope="row">{shown.creditCarriedForward ? "Credit carried forward" : "VAT payable"}</th><td className="num">{money(shown.creditCarriedForward || shown.payable)}</td></tr>
           </tbody>
-        </table>
+        </table></div>
         {edit && (
           <div className="row" style={{ gap: 12, marginTop: 16, flexWrap: "wrap", alignItems: "flex-end" }}>
             {!vat.filed && (ended ? (
@@ -94,10 +94,10 @@ export default async function Tax({ searchParams }: { searchParams: Promise<Reco
         <details style={{ marginTop: 16 }}>
           <summary>The {vat.lines.length} entr{vat.lines.length === 1 ? "y" : "ies"} behind these figures</summary>
           {vat.lines.length ? (
-            <table className="data" style={{ marginTop: 10 }}>
+            <div className="scroll-x"><table className="data" style={{ marginTop: 10 }}>
               <thead><tr><th scope="col">Date</th><th scope="col">Entry</th><th scope="col">From</th><th scope="col" className="num">Output VAT</th><th scope="col" className="num">Input VAT</th></tr></thead>
               <tbody>{vat.lines.map((l, i) => <tr key={i}><td>{fmtDate(l.date)}</td><td>{l.memo || "—"}</td><td>{SOURCE[l.sourceType] ?? l.sourceType}</td><td className="num">{l.output ? money(l.output) : ""}</td><td className="num">{l.input ? money(l.input) : ""}</td></tr>)}</tbody>
-            </table>
+            </table></div>
           ) : <p className="hint" style={{ marginTop: 8 }}>No VAT this month. A VAT-registered business still files a nil return.</p>}
         </details>
       </section>
@@ -111,11 +111,11 @@ export default async function Tax({ searchParams }: { searchParams: Promise<Reco
         </div>
         <p className="hint">Set on each purchase in the <Link href="/books/purchases">purchases book</Link>, on the amount before VAT. Rates double when the supplier has no TIN. Give each supplier a receipt for the tax you kept back. Tax kept back from individuals goes to their state revenue service instead, usually by the 30th.</p>
         {wht.deducted.length ? (
-          <table className="data" style={{ marginTop: 10 }}>
+          <div className="scroll-x"><table className="data" style={{ marginTop: 10 }}>
             <thead><tr><th scope="col">Date</th><th scope="col">Supplier</th><th scope="col">For</th><th scope="col" className="num">Amount before VAT</th><th scope="col" className="num">Rate</th><th scope="col" className="num">WHT</th></tr></thead>
             <tbody>{wht.deducted.map((r) => <tr key={r.id}><td>{fmtDate(r.date)}</td><td>{r.party}</td><td>{r.what}</td><td className="num">{money(r.base)}</td><td className="num">{r.rate}%</td><td className="num">{money(r.wht)}</td></tr>)}
               <tr className="total"><th scope="row" colSpan={5}>Total to remit</th><td className="num">{money(wht.totalDeducted)}</td></tr></tbody>
-          </table>
+          </table></div>
         ) : <p className="hint" style={{ marginTop: 8 }}>You didn&apos;t deduct withholding tax from any supplier this month.</p>}
         {edit && wht.totalDeducted > 0 && (
           <div className="row" style={{ gap: 12, marginTop: 16, flexWrap: "wrap", alignItems: "flex-end" }}>
@@ -134,17 +134,17 @@ export default async function Tax({ searchParams }: { searchParams: Promise<Reco
         )}
         {wht.suffered.length > 0 && <>
           <h3 style={{ marginTop: 22 }}>Credit notes from customers</h3>
-          <table className="data" style={{ marginTop: 8 }}>
+          <div className="scroll-x"><table className="data" style={{ marginTop: 8 }}>
             <thead><tr><th scope="col">Date</th><th scope="col">Customer</th><th scope="col">For</th><th scope="col" className="num">Amount before VAT</th><th scope="col" className="num">Rate</th><th scope="col" className="num">WHT</th></tr></thead>
             <tbody>{wht.suffered.map((r) => <tr key={r.id}><td>{fmtDate(r.date)}</td><td>{r.party}</td><td>{r.what}</td><td className="num">{money(r.base)}</td><td className="num">{r.rate}%</td><td className="num">{money(r.wht)}</td></tr>)}</tbody>
-          </table>
+          </table></div>
           <p className="hint">Ask each customer for their WHT receipt: you need it to claim the credit against your own income tax.</p>
         </>}
       </section>
 
       <section className="panel flush">
         <div className="panel-h"><h2>Recent months</h2></div>
-        <table className="data">
+        <div className="scroll-x"><table className="data">
           <thead><tr><th scope="col">Month</th><th scope="col">Due</th><th scope="col">VAT</th><th scope="col">WHT</th></tr></thead>
           <tbody>{overview.map((o) => (
             <tr key={o.period}>
@@ -154,7 +154,7 @@ export default async function Tax({ searchParams }: { searchParams: Promise<Reco
                 : <span className="chip"><span className={`dot ${late(o.due) ? "bad" : "warn"}`} />Not filed{o.draftOutput || o.draftInput ? ` · about ${money(Math.max(0, (o.draftOutput ?? 0) - (o.draftInput ?? 0)))}` : ""}</span>}</td>
               <td>{o.whtDue ? <span className="chip"><span className={`dot ${o.whtPaid ? "ok" : late(o.due) ? "bad" : "warn"}`} />{o.whtPaid ? "Remitted" : "To remit"} {money(o.whtDue)}</span> : <span className="muted">None</span>}</td>
             </tr>))}</tbody>
-        </table>
+        </table></div>
       </section>
     </div>
   );

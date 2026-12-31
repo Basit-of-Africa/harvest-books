@@ -557,3 +557,6 @@ td.act .adjust { text-align: left }
 tr.total th { font-weight: 700; border-top: 1px solid var(--rule); background: var(--sheet-2); text-align: left }
 .kv-table { max-width: 560px }
 .kv-table th { font-weight: 500; text-align: left }
+.scroll-x { overflow-x: auto; max-width: 100%; -webkit-overflow-scrolling: touch }
+.scroll-x > table { min-width: 100% }
+@media (max-width: 640px) { .kv-table { max-width: none; width: 100% } .kv-table th { white-space: normal } }
