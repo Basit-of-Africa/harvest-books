@@ -1,5 +1,5 @@
 /** Integration test: needs DATABASE_URL pointing at a migrated, disposable database. */
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { eq, sql } from "drizzle-orm";
 import { getDb, schema } from "../src/db";
@@ -7,6 +7,8 @@ import { seedChart } from "../src/lib/accounts";
 import { postBookRecord, recordPartyPayment, unpostBookRecord } from "../src/lib/posting";
 
 const skip = !process.env.DATABASE_URL;
+// Close the shared pool once every test has run, so the process can exit (an exit inside a test hid the tests after it).
+after(async () => { await (globalThis as { __hbPool?: { end(): Promise<void> } }).__hbPool?.end(); });
 
 test("every posting balances and generated rows follow their source", { skip }, async () => {
   const db = getDb();
@@ -44,7 +46,6 @@ test("every posting balances and generated rows follow their source", { skip }, 
   } finally {
     await db.delete(schema.businesses).where(eq(schema.businesses.id, b.id));
   }
-  process.nextTick(() => process.exit(0));
 });
 
 test("withholding tax nets the cash, and the lock date closes the period", { skip }, async () => {

@@ -27,6 +27,16 @@ export async function assertOpen(tx: Conn, businessId: string, ...dates: (string
   if (lock && dates.some((d) => d && String(d).slice(0, 10) <= lock)) throw new LockedPeriodError(lockedMessage(lock));
 }
 
+/** Delete a source's journal entries, refusing if any is dated in the closed period. */
+export async function removeJournals(tx: Conn, businessId: string, sourceType: string, sourceId: string) {
+  const where = and(eq(schema.journalEntries.businessId, businessId), eq(schema.journalEntries.sourceType, sourceType), eq(schema.journalEntries.sourceId, sourceId));
+  if (!LOCK_EXEMPT.has(sourceType)) {
+    const old = await tx.select({ date: schema.journalEntries.date }).from(schema.journalEntries).where(where);
+    await assertOpen(tx, businessId, ...old.map((o) => String(o.date)));
+  }
+  await tx.delete(schema.journalEntries).where(where);
+}
+
 /** Journals exempt from the lock: filing a VAT return only moves VAT between its two accounts, often after the month is closed. */
 const LOCK_EXEMPT = new Set(["vatfile"]);
 
@@ -164,10 +174,10 @@ export async function postBookRecord(tx: Conn, businessId: string, book: string,
 export async function unpostBookRecord(tx: Conn, businessId: string, book: string, id: string) {
   const st: Record<string, string> = { cash: "cash", sales: "sale", purchases: "purchase", petty: "petty", payroll: "payroll", assets: "asset", parties: "party" };
   if (st[book]) {
-    await tx.delete(schema.journalEntries).where(and(eq(schema.journalEntries.businessId, businessId), eq(schema.journalEntries.sourceType, st[book]), eq(schema.journalEntries.sourceId, id)));
+    await removeJournals(tx, businessId, st[book], id);
     await clearGenerated(tx, businessId, st[book], id);
   }
-  if (book === "assets") await tx.delete(schema.journalEntries).where(and(eq(schema.journalEntries.businessId, businessId), eq(schema.journalEntries.sourceType, "depreciation"), eq(schema.journalEntries.sourceId, id)));
+  if (book === "assets") await removeJournals(tx, businessId, "depreciation", id);
 }
 
 /** Recalculate what has been paid against a debtor or creditor, and mirror it onto a linked invoice. */
@@ -220,7 +230,7 @@ export async function postDepreciation(tx: Conn, businessId: string, asOf = toda
 }
 
 export async function removeInvoicePosting(tx: Conn, businessId: string, invoiceId: string) {
-  await tx.delete(schema.journalEntries).where(and(eq(schema.journalEntries.businessId, businessId), eq(schema.journalEntries.sourceType, "invoice"), eq(schema.journalEntries.sourceId, invoiceId)));
+  await removeJournals(tx, businessId, "invoice", invoiceId);
   const saleRows = await tx.select({ id: schema.sales.id }).from(schema.sales).where(and(eq(schema.sales.businessId, businessId), eq(schema.sales.invoiceId, invoiceId)));
   if (saleRows.length) await tx.delete(schema.sales).where(inArray(schema.sales.id, saleRows.map((s) => s.id)));
 }
