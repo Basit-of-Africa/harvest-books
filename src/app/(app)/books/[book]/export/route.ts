@@ -1,3 +1,5 @@
+import { moduleCtx } from "@/lib/module-guard";
+import { BOOK_MODULE } from "@/lib/modules";
 import { NextResponse } from "next/server";
 import { requireBusiness } from "@/lib/auth";
 import { BOOKS, isBook } from "@/lib/books";
@@ -11,7 +13,8 @@ import { bookListOptions, bookListSpec } from "@/lib/book-list";
 export async function GET(req: Request, { params }: { params: Promise<{ book: string }> }) {
   const { book } = await params;
   if (!isBook(book)) return new NextResponse("Not found", { status: 404 });
-  const ctx = await requireBusiness();
+  const ctx = BOOK_MODULE[book] ? await moduleCtx(BOOK_MODULE[book]!) : await requireBusiness();
+  if (!ctx) return new Response("Not found", { status: 404 });
   const { rows: all } = await loadBook(book, ctx.business);
   // Export what the person is looking at: same search, filters and order, every page.
   const q = parseListQuery(Object.fromEntries(new URL(req.url).searchParams), bookListSpec(book));

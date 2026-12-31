@@ -1,3 +1,4 @@
+import { moduleCtx } from "@/lib/module-guard";
 import { NextResponse } from "next/server";
 import { requireBusiness } from "@/lib/auth";
 import { csvCell } from "@/lib/csv";
@@ -6,7 +7,8 @@ import { vatMonth, whtMonth } from "@/lib/tax";
 import { audit } from "@/lib/security";
 
 export async function GET(_req: Request, { params }: { params: Promise<{ period: string; kind: string }> }) {
-  const ctx = await requireBusiness();
+  const ctx = await moduleCtx("tax");
+  if (!ctx) return new Response("Not found", { status: 404 });
   const { period, kind } = await params;
   if (!isMonth(period) || (kind !== "vat" && kind !== "wht")) return new NextResponse("Not found", { status: 404 });
   let head: string[], rows: unknown[][];

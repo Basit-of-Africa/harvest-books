@@ -1,4 +1,5 @@
 "use server";
+import { requireModule } from "@/lib/module-guard";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
@@ -20,7 +21,7 @@ const money = (fd: FormData, k: string, max = 1e10) => { const n = r2(toNum(str(
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export async function saveEmployee(fd: FormData) {
-  const ctx = await requireBusiness("accountant");
+  const ctx = await requireModule("payroll", "accountant");
   const id = str(fd, "id");
   const path = `/payroll/employees/${id || "new"}`;
   const name = str(fd, "name").slice(0, 120);
@@ -64,7 +65,7 @@ export async function saveEmployee(fd: FormData) {
 
 /** Clear one sealed field, since a blank box keeps the saved value. */
 export async function clearEmployeeField(fd: FormData) {
-  const ctx = await requireBusiness("accountant");
+  const ctx = await requireModule("payroll", "accountant");
   const e = await getEmployee(ctx.business.id, str(fd, "id"));
   const field = str(fd, "field");
   if (!e || !["tin", "rsaPin", "nhfNumber", "accountNumber"].includes(field)) back("/payroll/employees", "err", "Nothing to clear.");
@@ -75,7 +76,7 @@ export async function clearEmployeeField(fd: FormData) {
 }
 
 export async function deleteEmployee(fd: FormData) {
-  const ctx = await requireBusiness("accountant");
+  const ctx = await requireModule("payroll", "accountant");
   const e = await getEmployee(ctx.business.id, str(fd, "id"));
   if (!e) back("/payroll/employees", "err", "That employee no longer exists.");
   const [used] = await db.select({ id: schema.payrollLines.id }).from(schema.payrollLines).where(eq(schema.payrollLines.employeeId, e!.id)).limit(1);
@@ -87,7 +88,7 @@ export async function deleteEmployee(fd: FormData) {
 }
 
 export async function startRun(fd: FormData) {
-  const ctx = await requireBusiness("accountant");
+  const ctx = await requireModule("payroll", "accountant");
   const period = str(fd, "period"), payDate = str(fd, "payDate") || (isPeriod(period) ? lastDayOf(period) : "");
   if (!isPeriod(period)) back("/payroll", "err", "Choose the month to pay.");
   if (!isISODate(payDate)) back("/payroll", "err", "Enter a valid pay date.");
@@ -99,7 +100,7 @@ export async function startRun(fd: FormData) {
 }
 
 export async function runAction(fd: FormData) {
-  const ctx = await requireBusiness("accountant");
+  const ctx = await requireModule("payroll", "accountant");
   const runId = str(fd, "runId"), op = str(fd, "op");
   const run = await getRun(ctx.business.id, runId);
   if (!run) back("/payroll", "err", "That payroll no longer exists.");
@@ -143,7 +144,7 @@ export async function runAction(fd: FormData) {
 }
 
 export async function removeRun(fd: FormData) {
-  const ctx = await requireBusiness("accountant");
+  const ctx = await requireModule("payroll", "accountant");
   const runId = str(fd, "runId");
   const res = await attempt(() => deleteRun(ctx.business, runId));
   if (!res.ok) back(`/payroll/${runId}`, "err", res.error);
@@ -153,7 +154,7 @@ export async function removeRun(fd: FormData) {
 }
 
 export async function savePayrollSettings(fd: FormData) {
-  const ctx = await requireBusiness("owner");
+  const ctx = await requireModule("payroll", "owner");
   const pct = (k: string, lo: number, hi: number, def: number) => { const n = toNum(str(fd, k)); return Number.isFinite(n) && n >= lo && n <= hi ? r2(n) : def; };
   const D = DEFAULT_PAYROLL_SETTINGS;
   const s = {
@@ -168,7 +169,7 @@ export async function savePayrollSettings(fd: FormData) {
 }
 
 export async function emailPayslips(fd: FormData) {
-  const ctx = await requireBusiness("accountant");
+  const ctx = await requireModule("payroll", "accountant");
   const runId = str(fd, "runId");
   const path = `/payroll/${runId}`;
   const run = await getRun(ctx.business.id, runId);

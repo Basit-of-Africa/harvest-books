@@ -1,3 +1,4 @@
+import { moduleCtx } from "@/lib/module-guard";
 import { NextResponse } from "next/server";
 import { can, requireBusiness } from "@/lib/auth";
 import { getRun, runLines } from "@/lib/payroll";
@@ -5,7 +6,8 @@ import { payslipsPdf } from "@/lib/payslip";
 import { audit } from "@/lib/security";
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const ctx = await requireBusiness();
+  const ctx = await moduleCtx("payroll");
+  if (!ctx) return new Response("Not found", { status: 404 });
   if (!can(ctx.role, "accountant")) return new NextResponse("Not found", { status: 404 });
   const { id } = await params;
   const run = await getRun(ctx.business.id, id);

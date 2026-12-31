@@ -1,4 +1,5 @@
 "use server";
+import { requireModule } from "@/lib/module-guard";
 import { revalidatePath } from "next/cache";
 import { requireBusiness } from "@/lib/auth";
 import { attempt, back, str } from "@/lib/flash";
@@ -10,7 +11,7 @@ import { audit } from "@/lib/security";
 
 /** One form for every action on the tax page: op says which. */
 export async function taxAction(fd: FormData) {
-  const ctx = await requireBusiness("accountant");
+  const ctx = await requireModule("tax", "accountant");
   const period = str(fd, "period"), op = str(fd, "op");
   if (!isMonth(period)) back("/tax", "err", "Choose a month.");
   const here = `/tax?period=${period}`;

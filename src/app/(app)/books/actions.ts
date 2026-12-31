@@ -3,6 +3,11 @@ import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireBusiness } from "@/lib/auth";
+import { requireModule } from "@/lib/module-guard";
+import { BOOK_MODULE } from "@/lib/modules";
+
+/** A book that belongs to a switchable module needs that module on. */
+const requireBook = (book: string) => (BOOK_MODULE[book] ? requireModule(BOOK_MODULE[book]!, "accountant") : requireBusiness("accountant"));
 import { accountBelongs } from "@/lib/accounts";
 import { BOOKS, isBook, type BookKey } from "@/lib/books";
 import { attempt, back, str } from "@/lib/flash";
@@ -25,7 +30,7 @@ export async function saveEntry(fd: FormData) {
   const book = str(fd, "book");
   if (!isBook(book)) back("/dashboard", "err", "Unknown book.");
   const path = `/books/${book}`;
-  const ctx = await requireBusiness("accountant");
+  const ctx = await requireBook(book);
   const def = BOOKS[book];
   const id = str(fd, "id");
   const values: Record<string, any> = {};
@@ -70,7 +75,7 @@ export async function deleteEntry(fd: FormData) {
   const book = str(fd, "book"), id = str(fd, "id");
   if (!isBook(book)) back("/dashboard", "err", "Unknown book.");
   const path = `/books/${book}`;
-  const ctx = await requireBusiness("accountant");
+  const ctx = await requireBook(book);
   const table = BOOKS[book].table as any;
   const res = await attempt(() => db.transaction(async (tx) => {
     const [cur] = await tx.select().from(table).where(and(eq(table.id, id), eq(table.businessId, ctx.business.id))).limit(1);
@@ -89,7 +94,7 @@ export async function deleteEntry(fd: FormData) {
 
 export async function saveOpening(fd: FormData) {
   const book = str(fd, "book");
-  const ctx = await requireBusiness("accountant");
+  const ctx = await requireBook(book);
   const key = book === "petty" ? "pettyFloat" : "cashOpening";
   const value = r2(toNum(str(fd, "value")));
   const date = str(fd, "date");
@@ -120,7 +125,7 @@ export async function recordPayment(fd: FormData) {
 }
 
 export async function depreciateAll() {
-  const ctx = await requireBusiness("accountant");
+  const ctx = await requireModule("assets", "accountant");
   const res = await attempt(() => db.transaction((tx) => postDepreciation(tx, ctx.business.id)));
   if (!res.ok) back("/books/assets", "err", res.error);
   revalidatePath("/", "layout");

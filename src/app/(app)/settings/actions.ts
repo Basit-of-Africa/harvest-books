@@ -1,4 +1,5 @@
 "use server";
+import { requireModule } from "@/lib/module-guard";
 import { revalidatePath } from "next/cache";
 import { DEFAULT_REMINDER_DAYS, REMINDER_DAYS } from "@/lib/reminder-math";
 import { eq } from "drizzle-orm";
@@ -46,7 +47,7 @@ export async function saveBusiness(fd: FormData) {
 }
 
 export async function saveNrsConnection(fd: FormData) {
-  const ctx = await requireBusiness("owner");
+  const ctx = await requireModule("invoicing", "owner");
   const provider = str(fd, "provider");
   if (!PROVIDERS.some((p) => p.id === provider)) back("/settings#nrs", "err", "Choose a connection type.");
   const res = await attempt(async () => {
@@ -80,7 +81,7 @@ const KEY_FORMAT: Record<string, [RegExp, string]> = {
 };
 
 export async function savePayments(fd: FormData) {
-  const ctx = await requireBusiness("owner");
+  const ctx = await requireModule("payments", "owner");
   const provider = str(fd, "payProvider");
   if (!PAY_PROVIDERS.some((p) => p.id === provider)) back("/settings#payments", "err", "Choose how customers pay.");
   const cur = readPayCredentials(ctx.business);
@@ -123,7 +124,7 @@ export async function addAccount(fd: FormData) {
 }
 
 export async function saveReminders(fd: FormData) {
-  const ctx = await requireBusiness("owner");
+  const ctx = await requireModule("reminders", "owner");
   const on = fd.get("remindersOn") === "on";
   // Only the steps offered on the form are accepted, whatever the browser sends.
   const days = [...new Set(fd.getAll("reminderDays").map(Number))].filter((d) => (REMINDER_DAYS as readonly number[]).includes(d)).sort((a, b) => a - b);

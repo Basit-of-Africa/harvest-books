@@ -1,4 +1,5 @@
 "use server";
+import { requireModule } from "@/lib/module-guard";
 import { revalidatePath } from "next/cache";
 import { requireBusiness } from "@/lib/auth";
 import { attempt, back, str } from "@/lib/flash";
@@ -28,7 +29,7 @@ function readMapping(raw: string): Mapping | undefined {
 }
 
 export async function importBankStatement(fd: FormData) {
-  const ctx = await requireBusiness("accountant");
+  const ctx = await requireModule("bank", "accountant");
   const text = String(fd.get("csv") ?? "");
   if (!text) back(HERE, "err", "Choose a CSV file exported from your bank.");
   if (Buffer.byteLength(text, "utf8") > MAX_CSV_BYTES) back(HERE, "err", "That file is too large. Export a shorter period, such as one quarter.");
@@ -44,7 +45,7 @@ export async function importBankStatement(fd: FormData) {
 }
 
 export async function acceptMatch(fd: FormData) {
-  const ctx = await requireBusiness("accountant");
+  const ctx = await requireModule("bank", "accountant");
   const res = await attempt(() => matchLine(ctx.business.id, ctx.user.id, str(fd, "lineId"), str(fd, "entryId")));
   if (!res.ok) back(HERE, "err", res.error);
   revalidatePath(HERE);
@@ -53,7 +54,7 @@ export async function acceptMatch(fd: FormData) {
 
 /** Accepts every confident suggestion, recomputed here rather than trusted from the page. */
 export async function acceptAllConfident() {
-  const ctx = await requireBusiness("accountant");
+  const ctx = await requireModule("bank", "accountant");
   const { suggestions } = await workspace(ctx.business.id);
   let n = 0;
   for (const s of suggestions.filter((x) => x.confident)) {
@@ -65,7 +66,7 @@ export async function acceptAllConfident() {
 }
 
 export async function unmatch(fd: FormData) {
-  const ctx = await requireBusiness("accountant");
+  const ctx = await requireModule("bank", "accountant");
   const res = await attempt(() => unmatchLine(ctx.business.id, str(fd, "lineId")));
   if (!res.ok) back(HERE, "err", res.error);
   revalidatePath(HERE);
@@ -73,7 +74,7 @@ export async function unmatch(fd: FormData) {
 }
 
 export async function ignoreLine(fd: FormData) {
-  const ctx = await requireBusiness("accountant");
+  const ctx = await requireModule("bank", "accountant");
   const on = str(fd, "ignored") !== "0";
   const res = await attempt(() => setIgnored(ctx.business.id, str(fd, "lineId"), on));
   if (!res.ok) back(HERE, "err", res.error);
@@ -82,7 +83,7 @@ export async function ignoreLine(fd: FormData) {
 }
 
 export async function createFromLine(fd: FormData) {
-  const ctx = await requireBusiness("accountant");
+  const ctx = await requireModule("bank", "accountant");
   const res = await attempt(() => createEntryFromLine(ctx.business.id, ctx.user.id, str(fd, "lineId"), str(fd, "accountId"), str(fd, "description")));
   if (!res.ok) back(HERE, "err", res.error);
   await audit({ action: "bank.entry_created", userId: ctx.user.id, businessId: ctx.business.id });
@@ -91,7 +92,7 @@ export async function createFromLine(fd: FormData) {
 }
 
 export async function removeStatement(fd: FormData) {
-  const ctx = await requireBusiness("accountant");
+  const ctx = await requireModule("bank", "accountant");
   await deleteStatement(ctx.business.id, str(fd, "statementId"));
   await audit({ action: "bank.statement_deleted", userId: ctx.user.id, businessId: ctx.business.id });
   revalidatePath(HERE);
@@ -99,7 +100,7 @@ export async function removeStatement(fd: FormData) {
 }
 
 export async function saveReconciliation(fd: FormData) {
-  const ctx = await requireBusiness("accountant");
+  const ctx = await requireModule("bank", "accountant");
   const asAt = str(fd, "asAt"), raw = str(fd, "statementBalance").replace(/,/g, "");
   const where = `/bank/reconcile?asAt=${asAt}${raw ? `&balance=${encodeURIComponent(raw)}` : ""}`;
   if (!isISODate(asAt)) back("/bank/reconcile", "err", "Choose a valid date.");

@@ -1,4 +1,5 @@
 "use server";
+import { requireModule } from "@/lib/module-guard";
 import { sendReminderNow } from "@/lib/reminders";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -34,7 +35,7 @@ const Draft = z.object({
 });
 
 export async function saveInvoiceAction(fd: FormData) {
-  const ctx = await requireBusiness("accountant");
+  const ctx = await requireModule("invoicing", "accountant");
   const id = str(fd, "id") || undefined;
   const intent = str(fd, "intent");
   const here = id ? `/invoices/${id}/edit` : "/invoices/new";
@@ -60,7 +61,7 @@ function finish(id: string, out: NrsOutcome): never {
 }
 
 async function load(fd: FormData, min: "accountant" | "owner" = "accountant") {
-  const ctx = await requireBusiness(min);
+  const ctx = await requireModule("invoicing", min);
   const id = str(fd, "id");
   const inv = await getInvoice(ctx.business.id, id);
   if (!inv) back("/invoices", "err", "That invoice no longer exists.");
@@ -97,6 +98,7 @@ export async function paymentAction(fd: FormData) {
 }
 
 export async function payLinkAction(fd: FormData) {
+  await requireModule("payments", "accountant");
   const { ctx, inv } = await load(fd);
   if (str(fd, "op") === "off") {
     await disablePayLink(ctx.business, inv, ctx.user.id);
@@ -149,6 +151,7 @@ export async function newCreditNote(fd: FormData) {
 }
 
 export async function reminderAction(fd: FormData) {
+  await requireModule("reminders", "accountant");
   const { ctx, inv } = await load(fd);
   const op = str(fd, "op");
   if (op === "pause" || op === "resume") {
