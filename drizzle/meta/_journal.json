@@ -64,6 +64,13 @@
       "when": 1798755091140,
       "tag": "0008_vat_and_wht",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798755775066,
+      "tag": "0009_feature_modules",
+      "breakpoints": true
     }
   ]
 }

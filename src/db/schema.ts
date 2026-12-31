@@ -84,6 +84,8 @@ export const businesses = pgTable("businesses", {
   /** Rates for staff payroll; see src/lib/payroll-math.ts for the defaults and the law behind them. */
   payrollSettings: jsonb("payroll_settings").$type<import("@/lib/payroll-math").PayrollSettings>(),
   /* Payment reminders: emailed to customers on these days relative to the due date (negative = before) */
+  /** Feature modules switched on for this business (see src/lib/modules.ts). */
+  modules: jsonb("modules").$type<string[]>().notNull().default(["petty", "inventory", "wages", "assets", "reports", "invoicing"]),
   remindersOn: boolean("reminders_on").notNull().default(false),
   reminderDays: jsonb("reminder_days").$type<number[]>().notNull().default([-3, 0, 7, 30]),
   /** When on, every member must use two-factor sign-in to open this business. */
