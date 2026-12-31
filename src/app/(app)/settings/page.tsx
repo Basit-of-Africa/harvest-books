@@ -3,9 +3,10 @@ import { db, schema } from "@/db";
 import { can, requireBusiness } from "@/lib/auth";
 import { decryptCredentials, PROVIDERS } from "@/lib/nrs/providers";
 import { Flash } from "@/components/Flash";
+import { fmtDate, todayISO } from "@/lib/format";
 import { SubmitButton } from "@/components/SubmitButton";
 import { ConfirmButton } from "@/components/ConfirmButton";
-import { addAccount, clearNrsSecrets, clearPayments, saveBusiness, saveModules, saveNrsConnection, savePayments, saveReminders } from "./actions";
+import { addAccount, clearNrsSecrets, clearPayments, saveBusiness, saveLockDate, saveModules, saveNrsConnection, savePayments, saveReminders } from "./actions";
 import { MODULES, MODULE_KEYS, enabledModules, isModuleKey, type ModuleKey } from "@/lib/modules";
 import { APP_NAME as APP } from "@/lib/brand";
 import { REMINDER_DAYS, dayLabel } from "@/lib/reminder-math";
@@ -172,6 +173,20 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         </form>
       </section>
       )}
+
+      <section className="panel" id="lock">
+        <div className="panel-h"><h2>Close the books</h2><span className={`chip dot ${b.lockDate ? "ok" : ""}`}>{b.lockDate ? `Closed up to ${fmtDate(String(b.lockDate))}` : "All periods open"}</span></div>
+        <p className="small muted" style={{ marginTop: 0 }}>Once a month or year is finished and your figures are filed, close it so nothing dated on or before the lock date can be added, changed or deleted by anyone, in any book, invoice, payroll or bank import. Filing a VAT return for a closed month still works.</p>
+        {owner ? (
+          <div className="row" style={{ gap: 12, alignItems: "flex-end", flexWrap: "wrap" }}>
+            <form action={saveLockDate} className="row" style={{ gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
+              <label className="f" htmlFor="lockDate" style={{ margin: 0 }}>Close up to and including<input id="lockDate" name="lockDate" type="date" defaultValue={b.lockDate ? String(b.lockDate) : ""} max={todayISO()} required /></label>
+              <SubmitButton pendingLabel="Saving…">{b.lockDate ? "Move lock date" : "Close the books"}</SubmitButton>
+            </form>
+            {b.lockDate && <form action={saveLockDate}><input type="hidden" name="op" value="clear" /><ConfirmButton className="btn ghost" confirmLabel="Click again to reopen">Reopen all periods</ConfirmButton></form>}
+          </div>
+        ) : <p className="hint">Only an owner can close or reopen periods.</p>}
+      </section>
 
       <section className="panel" id="accounts">
         <div className="panel-h"><h2>Chart of accounts</h2><span className="hint">Accounts marked system are used by the posting rules</span></div>

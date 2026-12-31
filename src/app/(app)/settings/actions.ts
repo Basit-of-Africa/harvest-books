@@ -7,7 +7,7 @@ import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireBusiness } from "@/lib/auth";
 import { attempt, back, str } from "@/lib/flash";
-import { toNum } from "@/lib/format";
+import { fmtDate, isISODate, toNum, todayISO } from "@/lib/format";
 import { audit } from "@/lib/security";
 import { assertPublicHttpsUrl } from "@/lib/net";
 import { decryptCredentials, encryptCredentials, PROVIDERS, type NrsCredentials } from "@/lib/nrs/providers";
@@ -149,4 +149,18 @@ export async function saveModules(fd: FormData) {
   revalidatePath("/", "layout");
   const name = (ks: ModuleKey[]) => ks.map((k) => MODULES[k].name).join(", ");
   back("/settings#modules", "ok", added.length || removed.length ? [added.length ? `Turned on: ${name(added)}.` : "", removed.length ? `Turned off: ${name(removed)}.` : ""].filter(Boolean).join(" ") : "No changes.");
+}
+
+/** Close the books up to a date (or reopen them). Owners only; every change is audited. */
+export async function saveLockDate(fd: FormData) {
+  const ctx = await requireBusiness("owner");
+  const clear = str(fd, "op") === "clear";
+  const date = str(fd, "lockDate");
+  if (!clear && !isISODate(date)) back("/settings#lock", "err", "Choose the last day to close.");
+  if (!clear && date >= todayISO()) back("/settings#lock", "err", "The lock date must be in the past.");
+  const before = ctx.business.lockDate ? String(ctx.business.lockDate) : null;
+  await db.update(schema.businesses).set({ lockDate: clear ? null : date }).where(eq(schema.businesses.id, ctx.business.id));
+  await audit({ action: "books.lock_changed", userId: ctx.user.id, businessId: ctx.business.id, meta: { from: before, to: clear ? null : date } });
+  revalidatePath("/", "layout");
+  back("/settings#lock", "ok", clear ? "The books are open again: every period can be changed." : `Books closed up to ${fmtDate(date)}.`);
 }
