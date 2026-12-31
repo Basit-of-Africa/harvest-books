@@ -54,7 +54,7 @@ npm run typecheck
 ## Deploy on Neon and Vercel
 
 1. **Neon:** create a project and copy the **pooled** connection string.
-2. **Migrate:** from your machine, run `DATABASE_URL="<neon url>" npm run db:migrate`. Run it again whenever a new migration is added under `drizzle/`.
+2. **Migrate:** from your machine, run `DATABASE_URL="<neon url>" npm run db:migrate`. Run it again whenever a new migration is added under `drizzle/`. Migrations `0007` to `0011` add email confirmation and reset links, withholding tax and VAT returns, feature modules, the lock date and the financial-year start. `0009` switches on, for each existing business, every optional module it already has data in, so nobody loses a feature they use.
 3. **Vercel:** import the GitHub repo and add these environment variables:
    - `DATABASE_URL`: the Neon pooled string.
    - `ENCRYPTION_KEY`: from `openssl rand -base64 32`. Keep a copy. Changing it makes saved NRS credentials unreadable.
