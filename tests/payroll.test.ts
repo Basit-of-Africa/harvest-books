@@ -68,3 +68,18 @@ test("totals, labels and due dates", () => {
   assert.equal(payeDueDate("2026-12-28"), "2027-01-10");
   assert.equal(pensionDueDate("2026-12-25"), "2027-01-05"); // Fri 25 Dec + 7 working days
 });
+
+test("annual PAYE rows add up each employee's year", async () => {
+  const { yearRows, itfEstimate } = await import("../src/lib/payroll-math");
+  const line = (employeeId: string, period: string, taxState: string, gross: number, paye: number) => ({ employeeId, name: employeeId === "a" ? "Amina" : "Chidi", staffId: "", taxState, period, gross, pensionEmployee: gross * 0.08, nhf: 0, rentRelief: 240_000, paye, employerCost: gross * 1.11 });
+  const rows = yearRows([line("a", "2026-02", "Lagos", 520_000, 63_950), line("a", "2026-01", "Lagos", 520_000, 63_950), line("b", "2026-03", "Ogun", 150_000, 10_250)]);
+  assert.equal(rows.length, 2);
+  const a = rows.find((r) => r.employeeId === "a")!;
+  assert.equal(a.months, 2); assert.equal(a.first, "2026-01"); assert.equal(a.last, "2026-02");
+  assert.equal(a.gross, 1_040_000); assert.equal(a.paye, 127_900); assert.equal(a.rentRelief, 40_000, "two twelfths of the annual relief");
+  assert.equal(a.taxable, 1_040_000 - 83_200 - 40_000);
+  assert.equal(rows[0].taxState, "Lagos", "grouped by state");
+  assert.deepEqual(itfEstimate(10_000_000, 3, 10_000_000), { liable: false, amount: 0, reason: "fewer than 5 staff and turnover under ₦50 million" });
+  assert.equal(itfEstimate(10_000_000, 5, 0).amount, 100_000);
+  assert.equal(itfEstimate(10_000_000, 2, 60_000_000).liable, true);
+});

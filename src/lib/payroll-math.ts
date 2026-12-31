@@ -115,3 +115,38 @@ export function pensionDueDate(payDate: string): string {
   while (left > 0) { d.setUTCDate(d.getUTCDate() + 1); const w = d.getUTCDay(); if (w !== 0 && w !== 6) left--; }
   return d.toISOString().slice(0, 10);
 }
+
+/* ---------- annual returns ---------- */
+
+export type YearLine = { employeeId: string; name: string; staffId: string; taxState: string; period: string; gross: number; pensionEmployee: number; nhf: number; rentRelief: number; paye: number; employerCost: number };
+export type YearRow = { employeeId: string; name: string; staffId: string; taxState: string; months: number; first: string; last: string; gross: number; pension: number; nhf: number; rentRelief: number; taxable: number; paye: number };
+
+/**
+ * One row per employee for the employer's annual PAYE return (Form H1, due 31 January for the year before).
+ * Rent relief is stored as an annual figure on each month's line, so each month contributes a twelfth.
+ * The state is the one on the latest payslip.
+ */
+export function yearRows(lines: YearLine[]): YearRow[] {
+  const map = new Map<string, YearRow>();
+  for (const l of [...lines].sort((a, b) => a.period.localeCompare(b.period))) {
+    const r = map.get(l.employeeId) ?? { employeeId: l.employeeId, name: l.name, staffId: l.staffId, taxState: l.taxState, months: 0, first: l.period, last: l.period, gross: 0, pension: 0, nhf: 0, rentRelief: 0, taxable: 0, paye: 0 };
+    r.months += 1; r.last = l.period; r.name = l.name; r.staffId = l.staffId; r.taxState = l.taxState || r.taxState;
+    r.gross += l.gross; r.pension += l.pensionEmployee; r.nhf += l.nhf; r.rentRelief += l.rentRelief / 12; r.paye += l.paye;
+    map.set(l.employeeId, r);
+  }
+  const rr = (n: number) => Math.round(n * 100) / 100;
+  return [...map.values()].map((r) => {
+    const gross = rr(r.gross), pension = rr(r.pension), nhf = rr(r.nhf), rentRelief = rr(r.rentRelief);
+    return { ...r, gross, pension, nhf, rentRelief, taxable: rr(Math.max(0, gross - pension - nhf - rentRelief)), paye: rr(r.paye) };
+  }).sort((a, b) => (a.taxState || "~").localeCompare(b.taxState || "~") || a.name.localeCompare(b.name));
+}
+
+/**
+ * Industrial Training Fund: employers with 5 or more staff, or turnover of ₦50 million or more, pay 1% of the year's
+ * total payroll (ITF (Amendment) Act 2011, s.6). The return and payment are due by 1 April of the following year.
+ */
+export const ITF_RATE = 1;
+export function itfEstimate(totalPayroll: number, maxStaff: number, turnover: number) {
+  const liable = maxStaff >= 5 || turnover >= 50_000_000;
+  return { liable, amount: liable ? Math.round(totalPayroll * ITF_RATE) / 100 : 0, reason: maxStaff >= 5 ? `${maxStaff} staff at the busiest month (5 or more)` : turnover >= 50_000_000 ? "turnover of ₦50 million or more" : `fewer than 5 staff and turnover under ₦50 million` };
+}
