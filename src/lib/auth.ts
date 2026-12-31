@@ -61,7 +61,7 @@ export async function revokeSessions(userId: string, keepSessionId?: string) {
 
 export type Ctx = {
   sessionId: string;
-  user: { id: string; email: string; name: string; termsVersion: string; mfa: boolean };
+  user: { id: string; email: string; name: string; termsVersion: string; mfa: boolean; emailVerified: boolean };
   business: typeof schema.businesses.$inferSelect | null;
   role: Role | null;
   memberships: { businessId: string; name: string; role: Role }[];
@@ -96,7 +96,7 @@ export const getCtx = cache(async (): Promise<Ctx | null> => {
   }
   return {
     sessionId: sid,
-    user: { id: row.u.id, email: row.u.email, name: row.u.name, termsVersion: row.u.termsVersion, mfa: !!row.u.totpEnabledAt },
+    user: { id: row.u.id, email: row.u.email, name: row.u.name, termsVersion: row.u.termsVersion, mfa: !!row.u.totpEnabledAt, emailVerified: !!row.u.emailVerifiedAt },
     business: business ?? null,
     role: (active?.role as Role) ?? null,
     memberships: ms.map((m) => ({ ...m, role: m.role as Role })),

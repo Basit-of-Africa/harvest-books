@@ -2,10 +2,12 @@
 import { redirect } from "next/navigation";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { dummyHash, endSession, getCtx, hashPassword, sha256, startSession, verifyPassword } from "@/lib/auth";
+import { dummyHash, endSession, getCtx, hashPassword, requireUser, revokeSessions, sha256, startSession, verifyPassword } from "@/lib/auth";
+import { consumeToken, issueToken, peekToken, tokenUrl } from "@/lib/email-tokens";
+import { mailConfigured, sendMail } from "@/lib/mail";
 import { seedChart } from "@/lib/accounts";
 import { back, str } from "@/lib/flash";
-import { POLICY_VERSION } from "@/lib/brand";
+import { APP_NAME, POLICY_VERSION } from "@/lib/brand";
 import { checkSecondFactor, currentChallenge, endChallenge, MFA_LIMITS, startChallenge } from "@/lib/mfa";
 import { LIMITS, audit, countRecent, ipHash, keyedHash, passwordProblem, recordAttempt } from "@/lib/security";
 
@@ -55,6 +57,8 @@ export async function signUp(fd: FormData) {
   await audit({ action: "auth.signup", userId, businessId, meta: { policy: POLICY_VERSION, invited: !!invite } });
   if (invite) await audit({ action: "team.joined", userId, businessId, meta: { role: invite.role } });
   else await audit({ action: "business.created", userId, businessId });
+  if (invite) await db.update(schema.users).set({ emailVerifiedAt: now }).where(eq(schema.users.id, userId));
+  else if (mailConfigured()) { try { await sendVerificationEmail(userId, email, name); } catch (e) { console.error("verification email failed", (e as Error).message); } }
   await startSession(userId, businessId);
   redirect(invite ? "/dashboard" : "/settings?ok=" + encodeURIComponent("Welcome. Add your TIN and NRS details to start e-invoicing."));
 }
@@ -185,4 +189,76 @@ export async function acceptInvite(fd: FormData) {
   await db.update(schema.sessions).set({ businessId: invite.businessId }).where(eq(schema.sessions.id, ctx.sessionId));
   await audit({ action: "team.joined", userId: ctx.user.id, businessId: invite.businessId, meta: { role: invite.role } });
   redirect("/dashboard");
+}
+
+/* ---------- forgotten password and email verification ---------- */
+
+const RESET_SENT = "If an account uses that email, we've sent a link to reset the password. It works for 30 minutes. Check your spam folder too.";
+
+/** Always answers the same way, whether or not the email has an account, so the form can't be used to find accounts. */
+export async function requestReset(fd: FormData) {
+  const email = str(fd, "email").toLowerCase().slice(0, 254);
+  if (!emailOk(email)) back("/forgot", "err", "Enter a valid email address.");
+  if (!mailConfigured()) back("/forgot", "err", "Password reset by email isn't set up on this server. Ask whoever runs FarmTrace for your business to help.");
+  const ipKey = "rs-ip:" + (await ipHash()), emailKey = "rs-em:" + keyedHash(email);
+  if ((await countRecent(ipKey, 60)) >= 10 || (await countRecent(emailKey, 60)) >= 3) back("/forgot", "ok", RESET_SENT);
+  await recordAttempt(ipKey, true); await recordAttempt(emailKey, true);
+  const [u] = await db.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).where(eq(schema.users.email, email)).limit(1);
+  if (u) {
+    try {
+      const link = tokenUrl("reset", await issueToken(u.id, "reset"));
+      await sendMail({ to: email, subject: `Reset your ${APP_NAME} password`, text: `Hello ${u.name},\n\nSomeone asked to reset the password for your ${APP_NAME} account. If it was you, open this link within 30 minutes:\n\n${link}\n\nIf it wasn't you, ignore this email: your password stays the same.\n\n${APP_NAME}` });
+      await audit({ action: "auth.reset_requested", userId: u.id });
+    } catch (e) { console.error("reset email failed", (e as Error).message); }
+  }
+  back("/forgot", "ok", RESET_SENT);
+}
+
+export async function resetPassword(fd: FormData) {
+  const token = str(fd, "token"), password = String(fd.get("password") ?? ""), confirm = String(fd.get("confirm") ?? "");
+  const here = `/reset/${token}`;
+  const peek = await peekToken(token, "reset");
+  if (!peek) back("/forgot", "err", "That reset link has expired or was already used. Ask for a new one.");
+  if (password !== confirm) back(here, "err", "The two passwords don't match.");
+  const [u] = await db.select().from(schema.users).where(eq(schema.users.id, peek!.t.userId)).limit(1);
+  const weak = passwordProblem(password, u.email, u.name);
+  if (weak) back(here, "err", weak);
+  const userId = await consumeToken(token, "reset");
+  if (userId !== u.id) back("/forgot", "err", "That reset link has expired or was already used. Ask for a new one.");
+  // The link proves the person reads this inbox, so it also confirms the address.
+  await db.update(schema.users).set({ passwordHash: await hashPassword(password), passwordChangedAt: new Date(), failedLogins: 0, lockedUntil: null, emailVerifiedAt: u.emailVerifiedAt ?? new Date() }).where(eq(schema.users.id, u.id));
+  await revokeSessions(u.id);
+  await db.delete(schema.authAttempts).where(eq(schema.authAttempts.key, "em:" + keyedHash(u.email)));
+  await audit({ action: "auth.password_reset", userId: u.id });
+  try { await sendMail({ to: u.email, subject: `Your ${APP_NAME} password was changed`, text: `Hello ${u.name},\n\nThe password for your ${APP_NAME} account was just reset, and every device was signed out.\n\nIf you didn't do this, reset it again straight away and tell whoever runs ${APP_NAME} for your business.\n\n${APP_NAME}` }); } catch { /* the reset itself succeeded */ }
+  back("/login", "ok", u.totpEnabledAt ? "Password changed. Sign in with it and a code from your authenticator app." : "Password changed. Sign in with your new password.");
+}
+
+export async function sendVerification() {
+  const ctx = await requireUser();
+  const [u] = await db.select().from(schema.users).where(eq(schema.users.id, ctx.user.id)).limit(1);
+  if (u.emailVerifiedAt) back("/account", "ok", "Your email address is already confirmed.");
+  if (!mailConfigured()) back("/account", "err", "Email sending isn't set up on this server.");
+  const key = "vf:" + u.id;
+  if ((await countRecent(key, 60)) >= 3) back("/account", "err", "We've sent a few links already. Check your inbox and spam folder, or try again in an hour.");
+  await recordAttempt(key, true);
+  try {
+    await sendVerificationEmail(u.id, u.email, u.name);
+  } catch (e) { back("/account", "err", `The email could not be sent: ${(e as Error).message.slice(0, 200)}`); }
+  back("/account", "ok", `We've sent a link to ${u.email}. It works for three days.`);
+}
+
+async function sendVerificationEmail(userId: string, email: string, name: string) {
+  const link = tokenUrl("verify", await issueToken(userId, "verify"));
+  await sendMail({ to: email, subject: `Confirm your email for ${APP_NAME}`, text: `Hello ${name},\n\nPlease confirm this is your email address, so we can reach you about your account and you can reset your password if you forget it:\n\n${link}\n\nIf you didn't create a ${APP_NAME} account, ignore this email.\n\n${APP_NAME}` });
+  await audit({ action: "auth.verify_sent", userId });
+}
+
+export async function confirmEmail(fd: FormData) {
+  const userId = await consumeToken(str(fd, "token"), "verify");
+  if (!userId) back("/login", "err", "That confirmation link has expired or was already used. Sign in and send a new one from Privacy and security.");
+  await db.update(schema.users).set({ emailVerifiedAt: new Date() }).where(eq(schema.users.id, userId));
+  await audit({ action: "auth.email_verified", userId });
+  const ctx = await getCtx();
+  back(ctx ? "/dashboard" : "/login", "ok", "Email address confirmed. Thank you.");
 }

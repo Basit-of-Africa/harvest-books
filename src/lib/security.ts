@@ -83,7 +83,7 @@ export async function recordAttempt(key: string, ok: boolean) {
 
 export type AuditAction =
   | "auth.signin" | "auth.signin_failed" | "auth.locked" | "auth.signout" | "auth.signup" | "auth.password_changed"
-  | "auth.sessions_revoked" | "auth.session_revoked" | "auth.consent"
+  | "auth.sessions_revoked" | "auth.session_revoked" | "auth.consent" | "auth.reset_requested" | "auth.password_reset" | "auth.email_verified" | "auth.verify_sent"
   | "auth.mfa_enabled" | "auth.mfa_disabled" | "auth.mfa_failed" | "auth.recovery_used" | "auth.recovery_regenerated"
   | "team.invite" | "team.invite_revoked" | "team.role_changed" | "team.member_removed" | "team.joined" | "team.left"
   | "business.created" | "business.updated" | "business.deleted" | "business.require_2fa" | "nrs.credentials_saved" | "nrs.credentials_cleared"

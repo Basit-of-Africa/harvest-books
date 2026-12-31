@@ -32,8 +32,20 @@ export const users = pgTable("users", {
   /** Time step of the last accepted code, so a code can't be used twice. */
   totpLastStep: integer("totp_last_step").notNull().default(0),
   recoveryCodes: jsonb("recovery_codes").$type<string[]>().notNull().default([]),
+  emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
   createdAt: created(),
 }, (t) => [uniqueIndex("users_email_idx").on(t.email)]);
+
+/** Single-use links sent by email: password reset and email verification. Only a SHA-256 hash of the token is stored. */
+export const userTokens = pgTable("user_tokens", {
+  id: id(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  purpose: text("purpose").notNull(), // reset | verify
+  tokenHash: text("token_hash").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  createdAt: created(),
+}, (t) => [uniqueIndex("user_tokens_hash_idx").on(t.tokenHash), index("user_tokens_user_idx").on(t.userId, t.purpose)]);
 
 export const businesses = pgTable("businesses", {
   id: id(),
