@@ -57,6 +57,13 @@
       "when": 1798754662259,
       "tag": "0007_email_tokens",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798755091140,
+      "tag": "0008_vat_and_wht",
+      "breakpoints": true
     }
   ]
 }

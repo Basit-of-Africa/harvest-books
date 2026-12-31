@@ -5,6 +5,7 @@
  */
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { schema, type DB, type Tx } from "@/db";
+import { whtAmount } from "./tax-math";
 import { ACC, accountIds } from "./accounts";
 import { depreciation } from "./books";
 import { r2, toNum, todayISO } from "./format";
@@ -68,30 +69,34 @@ export async function postBookRecord(tx: Conn, businessId: string, book: string,
       await clearGenerated(tx, businessId, "sale", id, true);
       if (r.invoiceId) { await writeJournal(tx, businessId, "sale", id, date, "", []); return; } // the invoice carries the journal
       const amt = r2(toNum(r.quantity) * toNum(r.unitPrice)), vat = r2(toNum(r.vat)), gross = r2(amt + vat);
+      // The customer may keep back withholding tax: we receive less, and hold their credit note instead.
+      const wht = Math.min(whtAmount(amt, r.whtType), gross), due = r2(gross - wht);
       const credit = r.paymentStatus === "Credit";
       await writeJournal(tx, businessId, "sale", id, date, `Sale to ${r.customer}`, [
-        { code: credit ? ACC.receivable : ACC.cash, debit: gross },
+        { code: credit ? ACC.receivable : ACC.cash, debit: due }, { code: ACC.whtReceivable, debit: wht },
         { code: ACC.sales, credit: amt }, { code: ACC.outputVat, credit: vat },
       ]);
-      if (credit) await upsertLinkedParty(tx, businessId, "sale", id, { kind: "Debtor", name: r.customer, description: `${r.product} on credit`, amount: gross, date, dueDate: null, example: ex });
+      if (credit) await upsertLinkedParty(tx, businessId, "sale", id, { kind: "Debtor", name: r.customer, description: `${r.product} on credit`, amount: due, date, dueDate: null, example: ex });
       else {
         await tx.delete(schema.parties).where(and(eq(schema.parties.businessId, businessId), eq(schema.parties.sourceType, "sale"), eq(schema.parties.sourceId, id)));
-        await linkedCash(tx, businessId, "sale", id, { date, description: `Sale: ${r.product} to ${r.customer}`, moneyIn: gross, example: ex });
+        await linkedCash(tx, businessId, "sale", id, { date, description: `Sale: ${r.product} to ${r.customer}`, moneyIn: due, example: ex });
       }
       return;
     }
     case "purchases": {
       await clearGenerated(tx, businessId, "purchase", id, true);
       const amt = r2(toNum(r.quantity) * toNum(r.unitCost)), vat = r2(toNum(r.vat)), gross = r2(amt + vat);
+      // Withholding tax we keep back from the supplier is owed to the NRS instead.
+      const wht = Math.min(whtAmount(amt, r.whtType), gross), due = r2(gross - wht);
       const credit = r.paymentStatus === "Credit";
       await writeJournal(tx, businessId, "purchase", id, date, `Purchase from ${r.supplier}`, [
         { code: ACC.purchases, debit: amt }, { code: ACC.inputVat, debit: vat },
-        { code: credit ? ACC.payable : ACC.cash, credit: gross },
+        { code: credit ? ACC.payable : ACC.cash, credit: due }, { code: ACC.whtPayable, credit: wht },
       ]);
-      if (credit) await upsertLinkedParty(tx, businessId, "purchase", id, { kind: "Creditor", name: r.supplier, description: `${r.item} on credit`, amount: gross, date, dueDate: null, example: ex });
+      if (credit) await upsertLinkedParty(tx, businessId, "purchase", id, { kind: "Creditor", name: r.supplier, description: `${r.item} on credit`, amount: due, date, dueDate: null, example: ex });
       else {
         await tx.delete(schema.parties).where(and(eq(schema.parties.businessId, businessId), eq(schema.parties.sourceType, "purchase"), eq(schema.parties.sourceId, id)));
-        await linkedCash(tx, businessId, "purchase", id, { date, description: `Purchase: ${r.item} from ${r.supplier}`, moneyOut: gross, example: ex });
+        await linkedCash(tx, businessId, "purchase", id, { date, description: `Purchase: ${r.item} from ${r.supplier}`, moneyOut: due, example: ex });
       }
       return;
     }

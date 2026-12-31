@@ -9,6 +9,7 @@ export const DEFAULT_CHART: [string, string, AccountType, boolean][] = [
   ["1010", "Petty cash", "asset", true],
   ["1100", "Accounts receivable (debtors)", "asset", true],
   ["1300", "Input VAT recoverable", "asset", true],
+  ["1310", "WHT credit notes receivable", "asset", true],
   ["1500", "Equipment, machinery and vehicles", "asset", true],
   ["1510", "Accumulated depreciation", "asset", true],
   ["2000", "Accounts payable (creditors)", "liability", true],
@@ -20,6 +21,7 @@ export const DEFAULT_CHART: [string, string, AccountType, boolean][] = [
   ["2330", "NSITF payable", "liability", true],
   ["2340", "Net salaries payable", "liability", true],
   ["2350", "Other payroll deductions payable", "liability", true],
+  ["2360", "Withholding tax payable", "liability", true],
   ["3000", "Owner's capital and opening balances", "equity", true],
   ["4000", "Sales revenue", "income", true],
   ["4100", "Other income", "income", false],
@@ -41,7 +43,7 @@ export const ACC = {
   payable: "2000", outputVat: "2100", equity: "3000", sales: "4000", otherIncome: "4100",
   purchases: "5000", wages: "6000", general: "6300", depreciation: "6400",
   paye: "2300", pensionPayable: "2310", nhfPayable: "2320", nsitfPayable: "2330", netPay: "2340", otherDeductions: "2350",
-  employerPension: "6010", nsitfExpense: "6020",
+  employerPension: "6010", nsitfExpense: "6020", whtReceivable: "1310", whtPayable: "2360",
 } as const;
 
 export async function seedChart(tx: DB | Tx, businessId: string) {

@@ -210,6 +210,8 @@ export const sales = pgTable("sales", {
   unitPrice: money("unit_price").notNull(),
   vat: money("vat").notNull().default(0),
   paymentStatus: text("payment_status").notNull().default("Cash"),
+  /** Withholding tax the customer deducted (their credit note counts against our income tax). */
+  whtType: text("wht_type").notNull().default("None"),
   invoiceId: uuid("invoice_id"),
 }, (t) => [index("sales_biz_date_idx").on(t.businessId, t.date)]);
 
@@ -222,7 +224,24 @@ export const purchases = pgTable("purchases", {
   unitCost: money("unit_cost").notNull(),
   vat: money("vat").notNull().default(0),
   paymentStatus: text("payment_status").notNull().default("Bank transfer"),
+  /** Withholding tax we deducted from the supplier and owe the NRS. */
+  whtType: text("wht_type").notNull().default("None"),
 }, (t) => [index("purch_biz_date_idx").on(t.businessId, t.date)]);
+
+/** A filed monthly VAT return. Filing offsets input VAT against output VAT in the ledger; payment is a cash entry. */
+export const vatReturns = pgTable("vat_returns", {
+  id: id(),
+  businessId: uuid("business_id").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+  period: text("period").notNull(), // YYYY-MM
+  output: money("output").notNull(),
+  input: money("input").notNull(),
+  creditBroughtForward: money("credit_bf").notNull().default(0),
+  payable: money("payable").notNull(),
+  creditCarriedForward: money("credit_cf").notNull().default(0),
+  reference: text("reference").notNull().default(""),
+  filedBy: uuid("filed_by").references(() => users.id, { onDelete: "set null" }),
+  filedAt: timestamp("filed_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("vat_returns_biz_period_idx").on(t.businessId, t.period)]);
 
 export const pettyCash = pgTable("petty_cash", {
   ...bookCols(),
