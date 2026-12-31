@@ -1,4 +1,5 @@
 import "server-only";
+import { hasModule } from "@/lib/modules";
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import QRCode from "qrcode";
 import { schema } from "@/db";
@@ -144,7 +145,7 @@ export async function invoicePdf(b: Business, inv: Invoice): Promise<Uint8Array>
   }
 
   // online payment link, right of the seal, while the invoice is unpaid and payments are on
-  if (inv.payToken && inv.paymentStatus !== "PAID" && b.payProvider !== "none") {
+  if (inv.payToken && inv.paymentStatus !== "PAID" && b.payProvider !== "none" && hasModule(b, "payments")) {
     const px = M + sealW + 16, room = M + W - px;
     const url = payUrl(inv.payToken);
     const per = Math.max(10, Math.floor(room / (7.5 * 0.6))); // characters per line at 7.5pt

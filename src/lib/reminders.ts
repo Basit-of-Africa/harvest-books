@@ -1,4 +1,5 @@
 import "server-only";
+import { hasModule } from "@/lib/modules";
 import { and, desc, eq, gt, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { toNum, todayISO } from "./format";
@@ -16,7 +17,8 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 export const PER_BUSINESS_PER_RUN = 100;
 
 /** Why an invoice can't get a reminder, or null. `auto` adds the business switch and the per-invoice pause. */
-export function reminderBlocker(b: Pick<Business, "remindersOn">, inv: Invoice, auto: boolean): string | null {
+export function reminderBlocker(b: Pick<Business, "remindersOn" | "modules">, inv: Invoice, auto: boolean): string | null {
+  if (!hasModule(b, "reminders")) return "Payment reminders are switched off for this business.";
   if (auto && !b.remindersOn) return "Reminders are off for this business.";
   if (auto && inv.remindersPaused) return "Reminders are paused for this invoice.";
   if (inv.kind === "credit") return "Credit notes don't get reminders.";
@@ -84,6 +86,7 @@ export async function runReminders(today = todayISO()) {
   if (!out.mail) return out;
   const businesses = await db.select().from(schema.businesses).where(eq(schema.businesses.remindersOn, true));
   for (const b of businesses) {
+    if (!hasModule(b, "reminders")) continue;
     out.businesses++;
     const days = (b.reminderDays ?? []).filter((d) => Number.isInteger(d));
     if (!days.length) continue;

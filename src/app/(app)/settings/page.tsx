@@ -5,7 +5,9 @@ import { decryptCredentials, PROVIDERS } from "@/lib/nrs/providers";
 import { Flash } from "@/components/Flash";
 import { SubmitButton } from "@/components/SubmitButton";
 import { ConfirmButton } from "@/components/ConfirmButton";
-import { addAccount, clearNrsSecrets, clearPayments, saveBusiness, saveNrsConnection, savePayments, saveReminders } from "./actions";
+import { addAccount, clearNrsSecrets, clearPayments, saveBusiness, saveModules, saveNrsConnection, savePayments, saveReminders } from "./actions";
+import { MODULES, MODULE_KEYS, enabledModules, isModuleKey, type ModuleKey } from "@/lib/modules";
+import { APP_NAME as APP } from "@/lib/brand";
 import { REMINDER_DAYS, dayLabel } from "@/lib/reminder-math";
 import { mailConfigured } from "@/lib/mail";
 import { PAY_PROVIDERS } from "@/lib/payments/providers";
@@ -19,6 +21,8 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   const sp = await searchParams;
   const b = ctx.business;
   const owner = can(ctx.role, "owner");
+  const on = enabledModules(b.modules);
+  const stored = new Set((b.modules ?? []).filter(isModuleKey));
   let creds: ReturnType<typeof decryptCredentials> = {};
   let credError = "";
   try { creds = b.nrsCredentials ? decryptCredentials(b.nrsCredentials) : {}; } catch (e) { credError = (e as Error).message; }
@@ -35,6 +39,24 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         <p className="lede">These details appear on every invoice and in every NRS payload. Your Business ID and Service ID come from your NRS e-invoicing profile or your Access Point Provider.</p></div></div>
       <Flash ok={sp.ok} err={sp.err} />
       {!owner && <p className="note">Only the owner can change setup. You can view it.</p>}
+
+      <section className="panel" id="modules">
+        <div className="panel-h"><h2>Modules</h2><span className="hint">{on.size} of {MODULE_KEYS.length} on</span></div>
+        <p className="small muted" style={{ marginTop: 0 }}>Turn on the parts of {APP} your business needs. The cash book, sales and purchases books, debtors and creditors, accounts, team and settings are always on. Turning a module off hides it for everyone; what you recorded is kept, still counts in your books, and comes back when you turn it on again.</p>
+        <form action={saveModules}>
+          <div className="modgrid">
+            {MODULE_KEYS.map((k) => { const m = MODULES[k] as { name: string; group: string; blurb: string; default: boolean; needs?: ModuleKey }; return (
+              <label key={k} className={`mod${stored.has(k) ? " on" : ""}`} htmlFor={`m-${k}`}>
+                <input id={`m-${k}`} type="checkbox" name="modules" value={k} defaultChecked={stored.has(k)} disabled={!owner} />
+                <span><span className="mod-h"><b>{m.name}</b><span className="chip">{m.group}</span>{m.default && <span className="chip">Basic</span>}</span>
+                  <span className="small muted">{m.blurb}{m.needs ? ` Needs ${MODULES[m.needs].name}.` : ""}</span>
+                  {stored.has(k) && !on.has(k) && <span className="small" style={{ color: "var(--warn)" }}>Off until {MODULES[m.needs!].name} is on.</span>}</span>
+              </label>
+            ); })}
+          </div>
+          {owner && <div className="row end" style={{ marginTop: 14 }}><SubmitButton pendingLabel="Saving…">Save modules</SubmitButton></div>}
+        </form>
+      </section>
 
       <form action={saveBusiness} className="wrap" style={{ gap: 22 }}>
         <section className="panel"><div className="panel-h"><h2>Supplier details</h2></div><div className="grid g3">
@@ -74,6 +96,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         {owner && <div className="row end"><SubmitButton pendingLabel="Saving…">Save setup</SubmitButton></div>}
       </form>
 
+{on.has("invoicing") && (
       <section className="panel" id="nrs">
         <div className="panel-h"><h2>NRS connection</h2><span className={`chip dot ${b.nrsProvider === "sandbox" ? "warn" : "ok"}`}>{PROVIDERS.find((p) => p.id === b.nrsProvider)?.label}</span></div>
         {credError && <p className="flash err">Saved credentials cannot be read: {credError}</p>}
@@ -98,7 +121,9 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         </form>
         {owner && b.nrsCredentials && <form action={clearNrsSecrets} className="row end" style={{ marginTop: 8 }}><ConfirmButton confirmLabel="Confirm remove">Remove saved credentials</ConfirmButton></form>}
       </section>
+      )}
 
+{on.has("payments") && (
       <section className="panel" id="payments">
         <div className="panel-h"><h2>Online payments</h2><span className={`chip dot ${b.payProvider === "none" ? "" : b.payProvider === "sandbox" ? "warn" : "ok"}`}>{payLabel(b.payProvider)}</span></div>
         <p className="small muted" style={{ marginTop: 0 }}>Let customers pay signed invoices by card, bank transfer or USSD from a private link. Payments go straight to your own Paystack or Flutterwave account; FarmTrace records them in your books when the provider confirms them.</p>
@@ -125,7 +150,9 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         </form>
         {owner && b.payCredentials && <form action={clearPayments} className="row end" style={{ marginTop: 8 }}><ConfirmButton confirmLabel="Confirm remove">Remove saved keys</ConfirmButton></form>}
       </section>
+      )}
 
+{on.has("reminders") && (
       <section className="panel" id="reminders">
         <div className="panel-h"><h2>Payment reminders</h2><span className={`chip dot ${b.remindersOn ? "ok" : ""}`}>{b.remindersOn ? "On" : "Off"}</span></div>
         <p className="small muted" style={{ marginTop: 0, marginBottom: 16 }}>Email customers about signed invoices that aren&apos;t paid yet, on the days you choose around the due date. Each email shows the amount still owed, your bank details, and the payment link when online payments are on. Reminders stop as soon as an invoice is paid.</p>
@@ -144,6 +171,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           {owner && <div className="row end"><SubmitButton pendingLabel="Saving…">Save reminders</SubmitButton></div>}
         </form>
       </section>
+      )}
 
       <section className="panel" id="accounts">
         <div className="panel-h"><h2>Chart of accounts</h2><span className="hint">Accounts marked system are used by the posting rules</span></div>

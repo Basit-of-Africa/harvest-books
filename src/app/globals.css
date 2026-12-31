@@ -560,3 +560,9 @@ tr.total th { font-weight: 700; border-top: 1px solid var(--rule); background: v
 .scroll-x { overflow-x: auto; max-width: 100%; -webkit-overflow-scrolling: touch }
 .scroll-x > table { min-width: 100% }
 @media (max-width: 640px) { .kv-table { max-width: none; width: 100% } .kv-table th { white-space: normal } }
+.modgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px }
+.mod { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border: 1px solid var(--rule); border-radius: 12px; cursor: pointer; background: var(--sheet) }
+.mod.on { border-color: var(--ledger-2); background: var(--sheet-2) }
+.mod input { width: auto; flex: none; margin-top: 3px }
+.mod > span { display: flex; flex-direction: column; gap: 4px; min-width: 0 }
+.mod-h { display: flex; flex-wrap: wrap; gap: 6px; align-items: center }
