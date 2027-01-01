@@ -95,3 +95,19 @@ test("previous period shifts whole months by months, other ranges by days", asyn
   assert.deepEqual(previousPeriod("2026-01-01", "2026-12-31"), { from: "2025-01-01", to: "2025-12-31" });
   assert.deepEqual(previousPeriod("2026-03-10", "2026-03-19"), { from: "2026-02-28", to: "2026-03-09" });
 });
+
+test("financial years can start in any month", async () => {
+  const { fyStart, fyEnd, fyName } = await import("../src/lib/report-math");
+  assert.equal(fyStart("2026-03-15"), "2026-01-01");
+  assert.equal(fyStart("2026-03-15", 4), "2025-04-01");
+  assert.equal(fyStart("2026-04-01", 4), "2026-04-01");
+  assert.equal(fyStart("2026-12-31", 7), "2026-07-01");
+  assert.equal(fyStart("2026-06-30", 7), "2025-07-01");
+  assert.equal(fyStart("2026-05-05", 13), "2026-01-01", "a bad month falls back to January");
+  assert.equal(fyEnd("2025-04-01"), "2026-03-31");
+  assert.equal(fyEnd("2027-03-01"), "2028-02-29");
+  assert.equal(fyEnd("2026-01-01"), "2026-12-31");
+  assert.equal(fyName("2026-01-01"), "2026");
+  assert.equal(fyName("2025-04-01"), "2025/26");
+  assert.equal(fyName("2099-07-01"), "2099/00");
+});

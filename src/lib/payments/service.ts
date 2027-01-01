@@ -1,4 +1,5 @@
 import "server-only";
+import { hasModule } from "@/lib/modules";
 import { randomBytes } from "node:crypto";
 import { and, desc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -42,7 +43,8 @@ export const payUrl = (token: string) => `${appUrl()}/pay/${token}`;
 export const amountDue = (inv: Pick<Invoice, "total" | "amountPaid">) => r2(Math.max(0, toNum(inv.total) - toNum(inv.amountPaid)));
 
 /** Why an invoice can't take online payment, or null if it can. */
-export function payBlocker(b: Pick<Business, "payProvider">, inv: Pick<Invoice, "kind" | "nrsStatus" | "total" | "amountPaid">): string | null {
+export function payBlocker(b: Pick<Business, "payProvider" | "modules">, inv: Pick<Invoice, "kind" | "nrsStatus" | "total" | "amountPaid">): string | null {
+  if (!hasModule(b, "payments")) return "Online payments are switched off for this business.";
   if (b.payProvider === "none") return "Online payments are off. Turn them on in setup.";
   if (inv.kind === "credit") return "Credit notes are money you owe, so they don't take payment.";
   if (!["signed", "transmitted"].includes(inv.nrsStatus)) return "Get the invoice signed by NRS first: a payment link can only be shared for a final invoice.";

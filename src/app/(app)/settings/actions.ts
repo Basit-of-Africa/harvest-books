@@ -1,11 +1,13 @@
 "use server";
+import { requireModule } from "@/lib/module-guard";
+import { MODULES, isModuleKey, type ModuleKey } from "@/lib/modules";
 import { revalidatePath } from "next/cache";
 import { DEFAULT_REMINDER_DAYS, REMINDER_DAYS } from "@/lib/reminder-math";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireBusiness } from "@/lib/auth";
 import { attempt, back, str } from "@/lib/flash";
-import { toNum } from "@/lib/format";
+import { fmtDate, isISODate, toNum, todayISO } from "@/lib/format";
 import { audit } from "@/lib/security";
 import { assertPublicHttpsUrl } from "@/lib/net";
 import { decryptCredentials, encryptCredentials, PROVIDERS, type NrsCredentials } from "@/lib/nrs/providers";
@@ -21,6 +23,7 @@ export async function saveBusiness(fd: FormData) {
   if (fd.has("country")) patch.country = str(fd, "country").toUpperCase().slice(0, 2);
   for (const k of ["invPrefix", "crnPrefix", "dbnPrefix"]) if (fd.has(k)) patch[k] = str(fd, k).replace(/[^A-Za-z]/g, "").toUpperCase() || undefined;
   if (fd.has("vatRate")) { const v = toNum(str(fd, "vatRate")); if (v < 0 || v > 100) back("/settings", "err", "VAT rate must be between 0 and 100."); patch.vatRate = v; }
+  if (fd.has("fyStartMonth")) { const m = Number(str(fd, "fyStartMonth")); if (Number.isInteger(m) && m >= 1 && m <= 12) patch.fyStartMonth = m; }
   if (fd.has("brandColor")) { const c = str(fd, "brandColor"); if (/^#[0-9a-f]{6}$/i.test(c)) patch.brandColor = c; }
   if (patch.name === "") back("/settings", "err", "The business name cannot be empty.");
   if (patch.nrsServiceId && !/^[A-Za-z0-9]{8}$/.test(patch.nrsServiceId)) back("/settings", "err", "The NRS Service ID must be exactly 8 letters or numbers.");
@@ -46,7 +49,7 @@ export async function saveBusiness(fd: FormData) {
 }
 
 export async function saveNrsConnection(fd: FormData) {
-  const ctx = await requireBusiness("owner");
+  const ctx = await requireModule("invoicing", "owner");
   const provider = str(fd, "provider");
   if (!PROVIDERS.some((p) => p.id === provider)) back("/settings#nrs", "err", "Choose a connection type.");
   const res = await attempt(async () => {
@@ -80,7 +83,7 @@ const KEY_FORMAT: Record<string, [RegExp, string]> = {
 };
 
 export async function savePayments(fd: FormData) {
-  const ctx = await requireBusiness("owner");
+  const ctx = await requireModule("payments", "owner");
   const provider = str(fd, "payProvider");
   if (!PAY_PROVIDERS.some((p) => p.id === provider)) back("/settings#payments", "err", "Choose how customers pay.");
   const cur = readPayCredentials(ctx.business);
@@ -123,7 +126,7 @@ export async function addAccount(fd: FormData) {
 }
 
 export async function saveReminders(fd: FormData) {
-  const ctx = await requireBusiness("owner");
+  const ctx = await requireModule("reminders", "owner");
   const on = fd.get("remindersOn") === "on";
   // Only the steps offered on the form are accepted, whatever the browser sends.
   const days = [...new Set(fd.getAll("reminderDays").map(Number))].filter((d) => (REMINDER_DAYS as readonly number[]).includes(d)).sort((a, b) => a - b);
@@ -132,4 +135,33 @@ export async function saveReminders(fd: FormData) {
   await audit({ action: "reminders.settings_saved", userId: ctx.user.id, businessId: ctx.business.id, meta: { on, days } });
   revalidatePath("/", "layout");
   back("/settings#reminders", "ok", on ? "Reminders on. They go out each morning for signed, unpaid invoices." : "Reminders turned off.");
+}
+
+/** Owners choose which feature modules are on. Records in a module that is turned off are kept. */
+export async function saveModules(fd: FormData) {
+  const ctx = await requireBusiness("owner");
+  const chosen = [...new Set(fd.getAll("modules").map(String))].filter(isModuleKey);
+  const before = new Set((ctx.business.modules ?? []).filter(isModuleKey));
+  await db.update(schema.businesses).set({ modules: chosen }).where(eq(schema.businesses.id, ctx.business.id));
+  // Reminders stop sending when their module goes off, so turning it back on later doesn't start emails unexpectedly.
+  if (before.has("reminders") && !chosen.includes("reminders")) await db.update(schema.businesses).set({ remindersOn: false }).where(eq(schema.businesses.id, ctx.business.id));
+  const added = chosen.filter((k) => !before.has(k)), removed = [...before].filter((k) => !chosen.includes(k));
+  await audit({ action: "modules.changed", userId: ctx.user.id, businessId: ctx.business.id, meta: { on: added, off: removed } });
+  revalidatePath("/", "layout");
+  const name = (ks: ModuleKey[]) => ks.map((k) => MODULES[k].name).join(", ");
+  back("/settings#modules", "ok", added.length || removed.length ? [added.length ? `Turned on: ${name(added)}.` : "", removed.length ? `Turned off: ${name(removed)}.` : ""].filter(Boolean).join(" ") : "No changes.");
+}
+
+/** Close the books up to a date (or reopen them). Owners only; every change is audited. */
+export async function saveLockDate(fd: FormData) {
+  const ctx = await requireBusiness("owner");
+  const clear = str(fd, "op") === "clear";
+  const date = str(fd, "lockDate");
+  if (!clear && !isISODate(date)) back("/settings#lock", "err", "Choose the last day to close.");
+  if (!clear && date >= todayISO()) back("/settings#lock", "err", "The lock date must be in the past.");
+  const before = ctx.business.lockDate ? String(ctx.business.lockDate) : null;
+  await db.update(schema.businesses).set({ lockDate: clear ? null : date }).where(eq(schema.businesses.id, ctx.business.id));
+  await audit({ action: "books.lock_changed", userId: ctx.user.id, businessId: ctx.business.id, meta: { from: before, to: clear ? null : date } });
+  revalidatePath("/", "layout");
+  back("/settings#lock", "ok", clear ? "The books are open again: every period can be changed." : `Books closed up to ${fmtDate(date)}.`);
 }

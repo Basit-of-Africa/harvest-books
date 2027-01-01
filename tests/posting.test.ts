@@ -1,5 +1,5 @@
 /** Integration test: needs DATABASE_URL pointing at a migrated, disposable database. */
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { eq, sql } from "drizzle-orm";
 import { getDb, schema } from "../src/db";
@@ -7,6 +7,8 @@ import { seedChart } from "../src/lib/accounts";
 import { postBookRecord, recordPartyPayment, unpostBookRecord } from "../src/lib/posting";
 
 const skip = !process.env.DATABASE_URL;
+// Close the shared pool once every test has run, so the process can exit (an exit inside a test hid the tests after it).
+after(async () => { await (globalThis as { __hbPool?: { end(): Promise<void> } }).__hbPool?.end(); });
 
 test("every posting balances and generated rows follow their source", { skip }, async () => {
   const db = getDb();
@@ -44,5 +46,27 @@ test("every posting balances and generated rows follow their source", { skip }, 
   } finally {
     await db.delete(schema.businesses).where(eq(schema.businesses.id, b.id));
   }
-  process.nextTick(() => process.exit(0));
+});
+
+test("withholding tax nets the cash, and the lock date closes the period", { skip }, async () => {
+  const db = getDb();
+  const { LockedPeriodError } = await import("../src/lib/posting");
+  const [b] = await db.insert(schema.businesses).values({ name: "Lock test " + Date.now() }).returning();
+  await seedChart(db, b.id);
+  try {
+    const [p] = await db.insert(schema.purchases).values({ businessId: b.id, date: "2026-03-02", supplier: "Haulage Ltd", item: "Haulage", quantity: 1, unitCost: 100000, vat: 7500, paymentStatus: "Bank transfer", whtType: "2%: goods, services or construction" }).returning();
+    await postBookRecord(db, b.id, "purchases", p);
+    const [cash] = await db.select().from(schema.cashEntries).where(eq(schema.cashEntries.sourceId, p.id));
+    assert.equal(cash.moneyOut, 105500, "gross 107,500 less 2,000 WHT");
+
+    await db.update(schema.businesses).set({ lockDate: "2026-03-31" }).where(eq(schema.businesses.id, b.id));
+    const [late] = await db.insert(schema.sales).values({ businessId: b.id, date: "2026-03-15", customer: "Late", product: "Maize", quantity: 1, unitPrice: 1000 }).returning();
+    await assert.rejects(() => db.transaction((tx) => postBookRecord(tx, b.id, "sales", late)), LockedPeriodError);
+    await assert.rejects(() => db.transaction((tx) => unpostBookRecord(tx, b.id, "purchases", p.id)), LockedPeriodError, "can't remove a closed entry");
+    const [april] = await db.insert(schema.sales).values({ businessId: b.id, date: "2026-04-02", customer: "On time", product: "Maize", quantity: 1, unitPrice: 1000 }).returning();
+    await db.transaction((tx) => postBookRecord(tx, b.id, "sales", april));
+    await assert.rejects(() => db.transaction((tx) => postBookRecord(tx, b.id, "sales", { ...april, date: "2026-03-30" })), LockedPeriodError, "can't move an entry into the closed period");
+  } finally {
+    await db.delete(schema.businesses).where(eq(schema.businesses.id, b.id));
+  }
 });

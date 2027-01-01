@@ -1,3 +1,4 @@
+import { moduleCtx } from "@/lib/module-guard";
 import { NextResponse } from "next/server";
 import { can, requireBusiness } from "@/lib/auth";
 import { csvCell } from "@/lib/csv";
@@ -5,7 +6,8 @@ import { yearSummary } from "@/lib/payroll";
 import { audit } from "@/lib/security";
 
 export async function GET(req: Request) {
-  const ctx = await requireBusiness();
+  const ctx = await moduleCtx("payroll");
+  if (!ctx) return new Response("Not found", { status: 404 });
   if (!can(ctx.role, "accountant")) return new NextResponse("Not found", { status: 404 });
   const url = new URL(req.url);
   const year = Number(url.searchParams.get("year")), state = (url.searchParams.get("state") ?? "").slice(0, 60);

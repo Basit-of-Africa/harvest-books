@@ -2,6 +2,7 @@
  * Demo data: a sign-in, a business and the example rows from the Simple Bookkeeping Pack, posted through the
  * same rules the app uses. Run with `npm run db:seed`. Safe to run twice: it skips if the demo user exists.
  */
+import { MODULE_KEYS } from "../src/lib/modules";
 import bcrypt from "bcryptjs";
 import { eq } from "drizzle-orm";
 import { readFileSync } from "node:fs";
@@ -22,7 +23,7 @@ async function main() {
 
   await db.transaction(async (tx) => {
     const [u] = await tx.insert(schema.users).values({ email: EMAIL, name: "Demo Owner", passwordHash: await bcrypt.hash(PASSWORD, 12), termsVersion: POLICY_VERSION, termsAcceptedAt: new Date(), passwordChangedAt: new Date(), emailVerifiedAt: new Date() }).returning();
-    const [b] = await tx.insert(schema.businesses).values({
+    const [b] = await tx.insert(schema.businesses).values({ modules: [...MODULE_KEYS],
       name: "Demo Agro Farms", email: EMAIL, city: "Osogbo", state: "Osun", country: "NG",
       description: "Maize and soybean production", cashOpening: pack.settings.cashOpening, pettyFloat: pack.settings.pettyFloat, cashOpeningDate: "2026-01-01",
       bankDetails: "Example Bank\nDemo Agro Farms\n0000000000",

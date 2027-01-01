@@ -3,11 +3,16 @@ import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireBusiness } from "@/lib/auth";
+import { requireModule } from "@/lib/module-guard";
+import { BOOK_MODULE } from "@/lib/modules";
+
+/** A book that belongs to a switchable module needs that module on. */
+const requireBook = (book: string) => (BOOK_MODULE[book] ? requireModule(BOOK_MODULE[book]!, "accountant") : requireBusiness("accountant"));
 import { accountBelongs } from "@/lib/accounts";
 import { BOOKS, isBook, type BookKey } from "@/lib/books";
 import { attempt, back, str } from "@/lib/flash";
 import { isISODate, r2, toNum, todayISO } from "@/lib/format";
-import { GENERATED_CASH, postBookRecord, postDepreciation, postOpening, recordPartyPayment, refreshParty, unpostBookRecord } from "@/lib/posting";
+import { assertOpen, GENERATED_CASH, postBookRecord, postDepreciation, postOpening, recordPartyPayment, refreshParty, unpostBookRecord } from "@/lib/posting";
 
 const SOURCE_BOOK: Record<string, string> = { sale: "sales", purchase: "purchases", payroll: "day-rate wages", petty: "petty", asset: "assets", invoice: "invoices" };
 
@@ -25,7 +30,7 @@ export async function saveEntry(fd: FormData) {
   const book = str(fd, "book");
   if (!isBook(book)) back("/dashboard", "err", "Unknown book.");
   const path = `/books/${book}`;
-  const ctx = await requireBusiness("accountant");
+  const ctx = await requireBook(book);
   const def = BOOKS[book];
   const id = str(fd, "id");
   const values: Record<string, any> = {};
@@ -54,8 +59,10 @@ export async function saveEntry(fd: FormData) {
       if (!cur) throw new Error("That entry no longer exists.");
       const why = lockedReason(book, cur);
       if (why) throw new Error(why);
+      await assertOpen(tx, ctx.business.id, cur.date, values.date);
       row = ((await tx.update(table).set({ ...values, example: false }).where(eq(table.id, id)).returning()) as any[])[0];
     } else {
+      await assertOpen(tx, ctx.business.id, values.date);
       row = ((await tx.insert(table).values({ ...values, businessId: ctx.business.id, createdBy: ctx.user.id }).returning()) as any[])[0];
     }
     await postBookRecord(tx, ctx.business.id, book, row);
@@ -70,13 +77,14 @@ export async function deleteEntry(fd: FormData) {
   const book = str(fd, "book"), id = str(fd, "id");
   if (!isBook(book)) back("/dashboard", "err", "Unknown book.");
   const path = `/books/${book}`;
-  const ctx = await requireBusiness("accountant");
+  const ctx = await requireBook(book);
   const table = BOOKS[book].table as any;
   const res = await attempt(() => db.transaction(async (tx) => {
     const [cur] = await tx.select().from(table).where(and(eq(table.id, id), eq(table.businessId, ctx.business.id))).limit(1);
     if (!cur) return;
     const why = lockedReason(book, cur);
     if (why) throw new Error(why);
+    await assertOpen(tx, ctx.business.id, cur.date);
     if (book === "parties" && toNum(cur.paid) > 0) throw new Error("Payments are recorded against this balance. Delete those cash book lines first.");
     await unpostBookRecord(tx, ctx.business.id, book, id);
     await tx.delete(table).where(eq(table.id, id));
@@ -89,7 +97,7 @@ export async function deleteEntry(fd: FormData) {
 
 export async function saveOpening(fd: FormData) {
   const book = str(fd, "book");
-  const ctx = await requireBusiness("accountant");
+  const ctx = await requireBook(book);
   const key = book === "petty" ? "pettyFloat" : "cashOpening";
   const value = r2(toNum(str(fd, "value")));
   const date = str(fd, "date");
@@ -120,7 +128,7 @@ export async function recordPayment(fd: FormData) {
 }
 
 export async function depreciateAll() {
-  const ctx = await requireBusiness("accountant");
+  const ctx = await requireModule("assets", "accountant");
   const res = await attempt(() => db.transaction((tx) => postDepreciation(tx, ctx.business.id)));
   if (!res.ok) back("/books/assets", "err", res.error);
   revalidatePath("/", "layout");

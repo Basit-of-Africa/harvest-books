@@ -3,6 +3,8 @@ import Link from "next/link";
 import { and, asc, eq, isNull, lt, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireBusiness } from "@/lib/auth";
+import { hasModule } from "@/lib/modules";
+import { fyStart } from "@/lib/report-math";
 import { bookTotals, journalSummary, monthlyCash } from "@/lib/summary";
 import { MONTHS, compactMoney, fmtDate, isISODate, money, r2, todayISO } from "@/lib/format";
 import { Flash } from "@/components/Flash";
@@ -10,13 +12,13 @@ import { comparisonPeriod, daysOverdue, trend } from "@/lib/dashboard-math";
 
 export const metadata = { title: "Monthly summary" };
 
-function presets(today: string) {
+function presets(today: string, fyStartMonth = 1) {
   const [y, m] = today.split("-").map(Number);
   const iso = (d: Date) => d.toISOString().slice(0, 10);
   return {
     month: { label: "This month", from: iso(new Date(Date.UTC(y, m - 1, 1))), to: iso(new Date(Date.UTC(y, m, 0))) },
     last: { label: "Last month", from: iso(new Date(Date.UTC(y, m - 2, 1))), to: iso(new Date(Date.UTC(y, m - 1, 0))) },
-    ytd: { label: "Year to date", from: `${y}-01-01`, to: today },
+    ytd: { label: fyStartMonth === 1 ? "Year to date" : "Financial year to date", from: fyStart(today, fyStartMonth), to: today },
     all: { label: "All time", from: "", to: "" },
   } as Record<string, { label: string; from: string; to: string }>;
 }
@@ -26,7 +28,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const b = ctx.business;
   const sp = await searchParams;
   const today = todayISO();
-  const P = presets(today);
+  const P = presets(today, ctx.business.fyStartMonth);
   const preset = sp.p && P[sp.p] ? sp.p : sp.from || sp.to ? "custom" : "ytd";
   const from = preset === "custom" ? (isISODate(sp.from) ? sp.from : "") : P[preset].from;
   const to = preset === "custom" ? (isISODate(sp.to) ? sp.to : "") : P[preset].to;
@@ -142,8 +144,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             <dt>Input VAT paid</dt><dd>{money(j.inputVat)}</dd>
             <div className="sep" />
             <dt className="strong">{netVat >= 0 ? "Net VAT payable" : "Net VAT recoverable"}</dt><dd>{money(Math.abs(netVat))}</dd>
-            <div className="sep" />
-            <dt>Invoices not yet signed</dt><dd>{unsigned[0].n ? <Link href="/invoices" className="chip warn dot">{unsigned[0].n}</Link> : "0"}</dd>
+            {hasModule(b, "invoicing") && <><div className="sep" />
+            <dt>Invoices not yet signed</dt><dd>{unsigned[0].n ? <Link href="/invoices" className="chip warn dot">{unsigned[0].n}</Link> : "0"}</dd></>}
           </dl>
           <p className="hint" style={{ marginTop: 12 }}>From the journal: VAT on cash sales, purchases and posted e-invoices.</p>
         </section>
@@ -167,14 +169,16 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                   <div className="cl-meta"><span className={`chip ${p.kind === "Debtor" ? "ledger" : "stamp"}`}>{p.kind}</span><span>Due {fmtDate(p.dueDate)}</span><span className={`chip dot ${late > 60 ? "bad" : "warn"}`}>{late} days late</span></div>
                 </li>); })}
             </ul>
-            {overdueCount[0].n > overdue.length && <p className="small" style={{ marginTop: 10 }}><Link href="/reports/aged-receivables">See all {overdueCount[0].n} in the aged reports</Link></p>}
+            {overdueCount[0].n > overdue.length && hasModule(b, "reports") && <p className="small" style={{ marginTop: 10 }}><Link href="/reports/aged-receivables">See all {overdueCount[0].n} in the aged reports</Link></p>}
           </>) : <div className="empty compact"><b>Nothing overdue</b><span className="small">Every debtor and creditor is within terms.</span></div>}
         </section>
+        {hasModule(b, "invoicing") && (
         <section className="panel">
           <div className="panel-h"><h2>E-invoicing readiness</h2><Link className="btn ghost" href="/settings">Open setup</Link></div>
           <div className="progress-row"><span className="small"><b>{readyDone} of {ready.length}</b> done</span><div className="progress" role="progressbar" aria-label="E-invoicing readiness" aria-valuemin={0} aria-valuemax={ready.length} aria-valuenow={readyDone}><span style={{ width: `${(readyDone / ready.length) * 100}%` }} /></div></div>
           <ul className="checklist">{ready.map(([ok, l]) => <li key={l}><span className={`tick${ok ? " on" : ""}`} aria-hidden="true" /><span>{l}{!ok && <span className="muted small"> to do</span>}</span></li>)}</ul>
         </section>
+        )}
       </div>
     </div>
   );

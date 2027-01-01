@@ -5,7 +5,7 @@ import { ACC, accountIds, seedChart } from "./accounts";
 import { seal, unseal } from "./crypto";
 import { r2, toNum } from "./format";
 import { computeLine, DEFAULT_PAYROLL_SETTINGS, lastDayOf, periodLabel, runTotals, yearRows, type PayrollSettings, type RunTotals, type YearLine } from "./payroll-math";
-import { postBookRecord, unpostBookRecord, writeJournal } from "./posting";
+import { postBookRecord, removeJournals, unpostBookRecord, writeJournal } from "./posting";
 
 type Business = typeof schema.businesses.$inferSelect;
 export type Employee = typeof schema.employees.$inferSelect;
@@ -160,7 +160,7 @@ export async function unapproveRun(b: Business, runId: string) {
     const [run] = await tx.select().from(schema.payrollRuns).where(and(eq(schema.payrollRuns.id, runId), eq(schema.payrollRuns.businessId, b.id))).for("update").limit(1);
     if (!run || run.status !== "approved") throw new Error("This payroll isn't approved.");
     if ((await runPayments(tx, b.id, run.id)).length) throw new Error("Payments are recorded for this payroll. Undo them first.");
-    await tx.delete(schema.journalEntries).where(and(eq(schema.journalEntries.businessId, b.id), eq(schema.journalEntries.sourceType, "payrun"), eq(schema.journalEntries.sourceId, run.id)));
+    await removeJournals(tx, b.id, "payrun", run.id);
     await tx.update(schema.payrollRuns).set({ status: "draft", approvedAt: null, approvedBy: null }).where(eq(schema.payrollRuns.id, run.id));
   });
 }

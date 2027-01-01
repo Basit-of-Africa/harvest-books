@@ -35,7 +35,9 @@ export default async function BookPage({ params, searchParams }: { params: Promi
   const editing = sp.edit ? rows.find((r) => r.id === sp.edit) : undefined;
   const paying = book === "parties" && sp.pay ? rows.find((r) => r.id === sp.pay) : undefined;
 
-  const locked = (r: Record<string, any>) =>
+  const lock = ctx.business.lockDate ? String(ctx.business.lockDate) : null;
+  const closed = (r: Record<string, any>) => !!lock && !!r.date && String(r.date).slice(0, 10) <= lock;
+  const locked = (r: Record<string, any>) => closed(r) ||
     (book === "cash" && r.sourceType && ((GENERATED_CASH as readonly string[]).includes(r.sourceType) || String(r.sourceType).startsWith("payrun") || r.sourceType === "vat_pay" || r.sourceType === "wht_remit")) || (book === "parties" && !!r.sourceType) || (book === "sales" && !!r.invoiceId);
 
   const input = (f: Field) => {
@@ -91,6 +93,7 @@ export default async function BookPage({ params, searchParams }: { params: Promi
           {book === "assets" && editor && <form action={depreciateAll}><SubmitButton className="" pendingLabel="Posting…">Post depreciation to today</SubmitButton></form>}</div>
       </div>
       <Flash ok={sp.ok} err={sp.err} />
+      {lock && <p className="note">The books are closed up to {fmtDate(lock)}. Entries dated on or before then can&apos;t be added, changed or deleted.</p>}
 
       {def.opening && editor && (
         <form className="panel row" action={saveOpening} style={{ alignItems: "flex-end" }}>

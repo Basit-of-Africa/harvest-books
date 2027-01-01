@@ -41,6 +41,7 @@ export function middleware(req: NextRequest) {
 
   const reqHeaders = new Headers(req.headers);
   reqHeaders.set("x-nonce", nonce);
+  reqHeaders.set("x-pathname", pathname); // lets the app layout block pages of switched-off modules
   reqHeaders.set("content-security-policy", csp);
   const res = NextResponse.next({ request: { headers: reqHeaders } });
   res.headers.set("content-security-policy", csp);

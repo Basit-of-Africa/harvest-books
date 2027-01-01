@@ -1,3 +1,4 @@
+import { moduleCtx } from "@/lib/module-guard";
 import { NextResponse } from "next/server";
 import { and, eq, inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -10,7 +11,8 @@ import { audit } from "@/lib/security";
 const KINDS = ["summary", "paye", "pension", "nhf", "bank"] as const;
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string; kind: string }> }) {
-  const ctx = await requireBusiness();
+  const ctx = await moduleCtx("payroll");
+  if (!ctx) return new Response("Not found", { status: 404 });
   if (!can(ctx.role, "accountant")) return new NextResponse("Not found", { status: 404 });
   const { id, kind } = await params;
   if (!(KINDS as readonly string[]).includes(kind)) return new NextResponse("Not found", { status: 404 });

@@ -21,6 +21,8 @@ export type ShellProps = {
   business: { id: string; name: string };
   memberships: { businessId: string; name: string }[];
   unsigned: number;
+  /** Switched-on feature modules; links to the others are hidden. */
+  modules: string[];
   signOut: () => Promise<void>;
   switchBusiness: (fd: FormData) => Promise<void>;
   children: React.ReactNode;
@@ -28,8 +30,9 @@ export type ShellProps = {
 
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]!.toUpperCase()).join("") || "?";
 
-export function AppShell({ appName, tagline, user, role, business, memberships, unsigned, signOut, switchBusiness, children }: ShellProps) {
+export function AppShell({ appName, tagline, user, role, business, memberships, unsigned, modules, signOut, switchBusiness, children }: ShellProps) {
   const [open, setOpen] = useState(false);
+  const on = (k: string) => modules.includes(k);
   const path = usePathname();
   useEffect(() => setOpen(false), [path]);
   useEffect(() => {
@@ -62,29 +65,31 @@ export function AppShell({ appName, tagline, user, role, business, memberships, 
 
         <nav className="navgroup" aria-label="Overview">
           <NavLink href="/dashboard" icon={<LayoutDashboard />} onNavigate={close}>Monthly summary</NavLink>
-          <NavLink href="/invoices" icon={<Receipt />} badge={unsigned} onNavigate={close}>E-invoices</NavLink>
+          {on("invoicing") && <NavLink href="/invoices" icon={<Receipt />} badge={unsigned} onNavigate={close}>E-invoices</NavLink>}
         </nav>
         <nav className="navgroup" aria-label="Books">
           <h4>Books</h4>
           <NavLink href="/books/cash" icon={<Wallet />} onNavigate={close}>Cash book</NavLink>
           <NavLink href="/books/sales" icon={<HandCoins />} onNavigate={close}>Sales book</NavLink>
           <NavLink href="/books/purchases" icon={<ShoppingCart />} onNavigate={close}>Purchases book</NavLink>
-          <NavLink href="/books/petty" icon={<Banknote />} onNavigate={close}>Petty cash</NavLink>
-          <NavLink href="/books/inventory" icon={<Boxes />} onNavigate={close}>Inventory</NavLink>
-          <NavLink href="/books/payroll" icon={<Users />} onNavigate={close}>Day-rate wages</NavLink>
-          <NavLink href="/books/assets" icon={<Tractor />} onNavigate={close}>Asset register</NavLink>
+          {on("petty") && <NavLink href="/books/petty" icon={<Banknote />} onNavigate={close}>Petty cash</NavLink>}
+          {on("inventory") && <NavLink href="/books/inventory" icon={<Boxes />} onNavigate={close}>Inventory</NavLink>}
+          {on("wages") && <NavLink href="/books/payroll" icon={<Users />} onNavigate={close}>Day-rate wages</NavLink>}
+          {on("assets") && <NavLink href="/books/assets" icon={<Tractor />} onNavigate={close}>Asset register</NavLink>}
           <NavLink href="/books/parties" icon={<BookOpen />} onNavigate={close}>Debtors and creditors</NavLink>
-          <NavLink href="/bank" icon={<ArrowRightLeft />} onNavigate={close}>Bank reconciliation</NavLink>
-          {role !== "viewer" && <NavLink href="/payroll" icon={<IdCard />} onNavigate={close}>Staff payroll</NavLink>}
+          {on("bank") && <NavLink href="/bank" icon={<ArrowRightLeft />} onNavigate={close}>Bank reconciliation</NavLink>}
+          {role !== "viewer" && on("payroll") && <NavLink href="/payroll" icon={<IdCard />} onNavigate={close}>Staff payroll</NavLink>}
         </nav>
+        {(on("reports") || on("tax")) && (
         <nav className="navgroup" aria-label="Reports">
           <h4>Reports</h4>
-          <NavLink href="/reports/profit-and-loss" icon={<FileBarChart />} onNavigate={close}>Profit and loss</NavLink>
-          <NavLink href="/reports/balance-sheet" icon={<Landmark />} onNavigate={close}>Balance sheet</NavLink>
-          <NavLink href="/reports/aged-receivables" icon={<CalendarClock />} onNavigate={close}>Aged receivables</NavLink>
-          <NavLink href="/reports/aged-payables" icon={<Wallet />} onNavigate={close}>Aged payables</NavLink>
-          <NavLink href="/tax" icon={<Percent />} onNavigate={close}>VAT and WHT</NavLink>
+          {on("reports") && <NavLink href="/reports/profit-and-loss" icon={<FileBarChart />} onNavigate={close}>Profit and loss</NavLink>}
+          {on("reports") && <NavLink href="/reports/balance-sheet" icon={<Landmark />} onNavigate={close}>Balance sheet</NavLink>}
+          {on("reports") && <NavLink href="/reports/aged-receivables" icon={<CalendarClock />} onNavigate={close}>Aged receivables</NavLink>}
+          {on("reports") && <NavLink href="/reports/aged-payables" icon={<Wallet />} onNavigate={close}>Aged payables</NavLink>}
+          {on("tax") && <NavLink href="/tax" icon={<Percent />} onNavigate={close}>VAT and WHT</NavLink>}
         </nav>
+        )}
         <nav className="navgroup" aria-label="Accounts and setup">
           <h4>Accounts and setup</h4>
           <NavLink href="/accounts" icon={<Scale />} onNavigate={close}>Trial balance</NavLink>

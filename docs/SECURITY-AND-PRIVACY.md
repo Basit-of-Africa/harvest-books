@@ -31,6 +31,8 @@ The processor terms are in `/terms#dpa`. They cover acting only on instructions,
 ### Authorisation
 - Every page, route and action calls `requireBusiness(role)`. Every query is scoped by `business_id`, and record ids from the browser are always checked against the active business.
 - Owners alone change setup, NRS credentials, the team, and business deletion.
+- **Modules** (`src/lib/modules.ts`, `src/lib/module-guard.ts`): a module that is switched off is enforced on the server, not just hidden. The app layout refuses its pages (the middleware passes the path in `x-pathname`), its server actions call `requireModule`, its downloads answer 404, the pay page and checkout refuse new payments, and the reminder job skips the business. Payments already under way are still recorded when the provider confirms them, so no money goes unrecorded.
+- **Closed periods** (`assertOpen` and `removeJournals` in `src/lib/posting.ts`): when an owner sets a lock date, every posting and journal deletion dated on or before it is refused, whichever book, invoice, payroll, bank or tax action caused it, and book actions check dates too. Only filing a VAT return is exempt, because it only moves VAT between its two accounts. Changing the lock date is audited with the old and new dates.
 
 ### Browser hardening (`src/middleware.ts`, `next.config.ts`)
 - The Content Security Policy uses a per-request nonce with `'strict-dynamic'`, `object-src 'none'`, `frame-ancestors 'none'`, `base-uri 'self'` and `form-action 'self'`. Only scripts Next.js renders can run.
@@ -57,7 +59,7 @@ The processor terms are in `/terms#dpa`. They cover acting only on instructions,
 - IP addresses are stored only as keyed HMAC hashes (data minimisation).
 
 ### Accountability
-- The audit log (`audit_logs`) records sign-ins, failures and lockouts, sign-outs, password changes, consent, team changes, NRS credential changes, invoice signing, transmission, deletion and emails, exports, and account and business deletions. Owners see the business log on `/account`.
+- The audit log (`audit_logs`) records sign-ins, failures and lockouts, sign-outs, password changes, consent, team changes, NRS credential changes, invoice signing, transmission, deletion and emails, exports, and account and business deletions, password resets and email confirmations, module changes, lock-date changes, VAT and withholding tax filings and payments, and payroll actions. Owners see the business log on `/account`.
 
 ## Data subject rights (NDPA 2023; GDPR arts. 12–22)
 
@@ -83,6 +85,7 @@ The processor terms are in `/terms#dpa`. They cover acting only on instructions,
 | Sessions | 12 h idle, 14 days absolute |
 | Sign-in attempts | 24 h |
 | Used or expired invitations | 30 days |
+| Password reset and email confirmation links | Deleted once used or expired (30 minutes and 3 days) |
 | Audit log | `AUDIT_RETENTION_DAYS` (default 730) |
 | Accounts | Until closed |
 | Business records | Until the owner deletes them (Nigerian tax law: keep at least 6 years) |

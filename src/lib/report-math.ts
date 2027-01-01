@@ -231,3 +231,27 @@ export function reportToRows(rep: Report, percentRowLabel = "Share of total"): (
   if (rep.check) out.push([], [rep.check.label]);
   return out;
 }
+
+/* ---------- financial year ---------- */
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+const okMonth = (m: number) => (Number.isInteger(m) && m >= 1 && m <= 12 ? m : 1);
+
+/** First day of the financial year that contains `date`, for a year starting in `startMonth` (1 = January). */
+export function fyStart(date: string, startMonth = 1): string {
+  const sm = okMonth(startMonth);
+  const y = +date.slice(0, 4), m = +date.slice(5, 7);
+  return `${m >= sm ? y : y - 1}-${pad2(sm)}-01`;
+}
+
+/** Last day of the financial year that starts on `start`. */
+export function fyEnd(start: string): string {
+  const y = +start.slice(0, 4), m = +start.slice(5, 7);
+  return new Date(Date.UTC(y + 1, m - 1, 0)).toISOString().slice(0, 10);
+}
+
+/** "2026" for a calendar year, "2025/26" for one that straddles two calendar years. */
+export function fyName(start: string): string {
+  const y = +start.slice(0, 4);
+  return start.slice(5, 7) === "01" ? String(y) : `${y}/${String(y + 1).slice(2)}`;
+}

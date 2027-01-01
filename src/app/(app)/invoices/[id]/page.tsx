@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { hasModule } from "@/lib/modules";
 import { notFound } from "next/navigation";
 import { desc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -132,7 +133,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
             )}
           </section>
 
-          {inv.kind !== "credit" && (
+          {inv.kind !== "credit" && hasModule(b, "payments") && (
             <section className="panel" id="pay-online">
               <div className="panel-h"><h2>Online payment</h2>{b.payProvider !== "none" && <span className={`chip dot ${b.payProvider === "sandbox" ? "warn" : "ok"}`}>{payLabel(b.payProvider)}</span>}</div>
               {(() => {
@@ -160,7 +161,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
             </section>
           )}
 
-          {inv.kind !== "credit" && (
+          {inv.kind !== "credit" && hasModule(b, "reminders") && (
             <section className="panel" id="reminders">
               <div className="panel-h"><h2>Reminders</h2>
                 <span className={`chip dot ${!b.remindersOn || inv.remindersPaused ? "" : "ok"}`}>{!b.remindersOn ? "Off" : inv.remindersPaused ? "Paused" : "On"}</span></div>
