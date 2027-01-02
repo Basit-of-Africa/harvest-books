@@ -6,7 +6,7 @@ import { ACC } from "./accounts";
 import { r2, toNum, todayISO } from "./format";
 import { buildPayload, calcInvoice, validateInvoice, type InvoiceDraft, type SupplierProfile } from "./nrs/core";
 import { getProvider, redact, type CallResult } from "./nrs/providers";
-import { recordPartyPayment, refreshParty, removeInvoicePosting, writeJournal } from "./posting";
+import { assertOpen, closedFor, recordPartyPayment, refreshParty, removeInvoicePosting, writeJournal } from "./posting";
 
 type Business = typeof schema.businesses.$inferSelect;
 type Invoice = typeof schema.invoices.$inferSelect;
@@ -50,7 +50,10 @@ export async function saveInvoice(b: Business, userId: string, d: InvoiceDraft, 
       const [cur] = await tx.select().from(schema.invoices).where(and(eq(schema.invoices.id, id), eq(schema.invoices.businessId, b.id))).limit(1);
       if (!cur) throw new Error("That invoice no longer exists.");
       if (isLocked(cur)) throw new Error("A signed invoice cannot be changed. Issue a credit note instead.");
+      await assertOpen(tx, b.id, String(cur.issueDate));
     }
+    // A signed invoice must post to the books, so one dated in a closed period can't be started either.
+    await assertOpen(tx, b.id, d.issueDate);
     const [dupe] = await tx.select({ id: schema.invoices.id }).from(schema.invoices)
       .where(and(eq(schema.invoices.businessId, b.id), eq(schema.invoices.number, d.number))).limit(1);
     if (dupe && dupe.id !== id) throw new Error(`Invoice number ${d.number} is already used. Each number must be unique.`);
@@ -95,6 +98,8 @@ export type NrsOutcome = { ok: boolean; message: string; errors?: string[] };
 /** Local checks, then IRN and invoice validation with the business's NRS provider. */
 export async function validateWithNrs(b: Business, inv: Invoice): Promise<NrsOutcome> {
   if (isLocked(inv)) return { ok: false, message: "This invoice is already signed." };
+  const closed = await closedFor(db, b.id, String(inv.issueDate));
+  if (closed) return { ok: false, message: closed };
   const draft = toDraft(inv);
   const v = validateInvoice(draft, supplierProfile(b));
   if (v.errors.length) {
@@ -122,6 +127,9 @@ async function fail(id: string, message: string, errors?: string[]): Promise<Nrs
 
 export async function signWithNrs(b: Business, inv: Invoice): Promise<NrsOutcome> {
   if (inv.nrsStatus !== "validated") return { ok: false, message: "Validate the invoice before signing it." };
+  // Checked before NRS is called: a signature can't be undone, and the books would refuse the posting.
+  const closed = await closedFor(db, b.id, String(inv.issueDate));
+  if (closed) return { ok: false, message: closed };
   const p = getProvider(b.nrsProvider, b.nrsCredentials);
   const payload = buildPayload(toDraft(inv), supplierProfile(b));
   const t = Date.now();
@@ -139,6 +147,8 @@ export async function signWithNrs(b: Business, inv: Invoice): Promise<NrsOutcome
 export async function recordSignature(b: Business, inv: Invoice, csid: string, qr: string, signedOn: string): Promise<NrsOutcome> {
   if (inv.nrsStatus !== "validated") return { ok: false, message: "Validate the invoice before recording a signature." };
   if (!csid || !qr) return { ok: false, message: "Add both the CSID and the QR code data." };
+  const closed = await closedFor(db, b.id, String(inv.issueDate));
+  if (closed) return { ok: false, message: closed };
   await db.update(schema.invoices).set({ nrsStatus: "signed", nrsCsid: csid, nrsQr: qr, nrsSignedAt: new Date(signedOn || todayISO()), nrsSimulated: false, nrsProvider: "manual", nrsErrors: [], updatedAt: new Date() }).where(eq(schema.invoices.id, inv.id));
   await db.insert(schema.nrsLogs).values({ businessId: b.id, invoiceId: inv.id, provider: "manual", action: "record_signature", ok: true, request: { csid }, response: null });
   return { ok: true, message: "Signature recorded." };

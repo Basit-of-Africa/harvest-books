@@ -5,8 +5,8 @@ import { db, schema } from "@/db";
 import { ACC, accountBelongs } from "./accounts";
 import { lineKeys, MAX_LINES, mappingProblem, parseStatement, type Mapping } from "./bank-csv";
 import { MATCH_WINDOW_DAYS, reconcile, suggestMatches, type BookEntryLite } from "./bank-match";
-import { addDays, r2, toNum } from "./format";
-import { postBookRecord } from "./posting";
+import { addDays, fmtDate, r2, toNum } from "./format";
+import { LockedPeriodError, postBookRecord } from "./posting";
 import { accountBalances } from "./summary";
 
 const T = schema;
@@ -14,7 +14,7 @@ const signed = (e: { moneyIn: number; moneyOut: number }) => r2(toNum(e.moneyIn)
 
 /* ---------- import ---------- */
 
-export type ImportOutcome = { statementId: string | null; added: number; skipped: number; errors: { row: number; message: string }[] };
+export type ImportOutcome = { statementId: string | null; added: number; skipped: number; closed: number; errors: { row: number; message: string }[] };
 
 /** Saves a statement. Lines already imported from an overlapping statement are skipped. */
 export async function importStatement(businessId: string, userId: string, filename: string, text: string, mapping: Mapping | undefined): Promise<ImportOutcome> {
@@ -26,10 +26,16 @@ export async function importStatement(businessId: string, userId: string, filena
   if (lines.length > MAX_LINES) throw new Error(`That statement has ${lines.length} lines. Import at most ${MAX_LINES} at a time, for example one quarter.`);
   // Many banks list newest first. Store oldest first so the order within a day follows the bank's.
   if (lines[0]!.date > lines[lines.length - 1]!.date) lines = [...lines].reverse().map((l, i) => ({ ...l, seq: i }));
-  const keys = lineKeys(lines).map((k) => createHash("sha256").update(k).digest("hex"));
-  const dates = lines.map((l) => l.date).sort();
-
   return db.transaction(async (tx) => {
+    // Lines in a closed period are left out: that month's reconciliation is finished.
+    const [biz] = await tx.select({ lock: T.businesses.lockDate }).from(T.businesses).where(eq(T.businesses.id, businessId)).limit(1);
+    const lock = biz?.lock ? String(biz.lock) : null;
+    const all = lines.length;
+    if (lock) lines = lines.filter((l) => l.date > lock);
+    const closed = all - lines.length;
+    if (!lines.length) throw new LockedPeriodError(`Every line in that file is dated on or before ${fmtDate(lock!)}, when the books are closed. Nothing was imported.`);
+    const keys = lineKeys(lines).map((k) => createHash("sha256").update(k).digest("hex"));
+    const dates = lines.map((l) => l.date).sort();
     const [st] = await tx.insert(T.bankStatements).values({
       businessId, filename: filename.slice(0, 200), fromDate: dates[0], toDate: dates[dates.length - 1], importedBy: userId,
     }).returning({ id: T.bankStatements.id });
@@ -40,10 +46,10 @@ export async function importStatement(businessId: string, userId: string, filena
     const skipped = lines.length - added.length;
     if (!added.length) {
       await tx.delete(T.bankStatements).where(eq(T.bankStatements.id, st!.id));
-      return { statementId: null, added: 0, skipped, errors: parsed.errors };
+      return { statementId: null, added: 0, skipped, closed, errors: parsed.errors };
     }
     await tx.update(T.bankStatements).set({ lineCount: added.length, skipped }).where(eq(T.bankStatements.id, st!.id));
-    return { statementId: st!.id, added: added.length, skipped, errors: parsed.errors };
+    return { statementId: st!.id, added: added.length, skipped, closed, errors: parsed.errors };
   });
 }
 

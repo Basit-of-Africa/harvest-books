@@ -27,6 +27,11 @@ export async function assertOpen(tx: Conn, businessId: string, ...dates: (string
   if (lock && dates.some((d) => d && String(d).slice(0, 10) <= lock)) throw new LockedPeriodError(lockedMessage(lock));
 }
 
+/** The closed-period message when any date is on or before the lock date, else null. For checks that must not throw. */
+export async function closedFor(tx: Conn, businessId: string, ...dates: (string | null | undefined)[]): Promise<string | null> {
+  try { await assertOpen(tx, businessId, ...dates); return null; } catch (e) { if (e instanceof LockedPeriodError) return e.message; throw e; }
+}
+
 /** Delete a source's journal entries, refusing if any is dated in the closed period. */
 export async function removeJournals(tx: Conn, businessId: string, sourceType: string, sourceId: string) {
   const where = and(eq(schema.journalEntries.businessId, businessId), eq(schema.journalEntries.sourceType, sourceType), eq(schema.journalEntries.sourceId, sourceId));
