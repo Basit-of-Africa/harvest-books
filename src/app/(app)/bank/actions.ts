@@ -37,10 +37,10 @@ export async function importBankStatement(fd: FormData) {
   const res = await attempt(() => importStatement(ctx.business.id, ctx.user.id, filename, text, readMapping(str(fd, "mapping"))));
   if (!res.ok) back(HERE, "err", res.error);
   const r = res.value;
-  await audit({ action: "bank.imported", userId: ctx.user.id, businessId: ctx.business.id, target: filename, meta: { added: r.added, skipped: r.skipped } });
+  await audit({ action: "bank.imported", userId: ctx.user.id, businessId: ctx.business.id, target: filename, meta: { added: r.added, skipped: r.skipped, closed: r.closed } });
   revalidatePath(HERE);
   if (!r.added) back(HERE, "err", `Every line in ${filename || "that file"} was already imported. Nothing was added.`);
-  const extra = [r.skipped ? `${r.skipped} already imported line${r.skipped === 1 ? "" : "s"} skipped.` : "", r.errors.length ? `${r.errors.length} row${r.errors.length === 1 ? "" : "s"} could not be read (first: row ${r.errors[0]!.row}, ${r.errors[0]!.message}).` : ""].filter(Boolean).join(" ");
+  const extra = [r.closed ? `${r.closed} line${r.closed === 1 ? "" : "s"} in the closed period left out.` : "", r.skipped ? `${r.skipped} already imported line${r.skipped === 1 ? "" : "s"} skipped.` : "", r.errors.length ? `${r.errors.length} row${r.errors.length === 1 ? "" : "s"} could not be read (first: row ${r.errors[0]!.row}, ${r.errors[0]!.message}).` : ""].filter(Boolean).join(" ");
   back(HERE, "ok", `Imported ${r.added} statement line${r.added === 1 ? "" : "s"}. ${extra}`.trim());
 }
 
