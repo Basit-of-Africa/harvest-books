@@ -1,6 +1,6 @@
 "use server";
 import { requireModule } from "@/lib/module-guard";
-import { MODULES, isModuleKey, type ModuleKey } from "@/lib/modules";
+import { MODULES, enabledModules, hasModule, isModuleKey, type ModuleKey } from "@/lib/modules";
 import { revalidatePath } from "next/cache";
 import { DEFAULT_REMINDER_DAYS, REMINDER_DAYS } from "@/lib/reminder-math";
 import { eq } from "drizzle-orm";
@@ -143,8 +143,9 @@ export async function saveModules(fd: FormData) {
   const chosen = [...new Set(fd.getAll("modules").map(String))].filter(isModuleKey);
   const before = new Set((ctx.business.modules ?? []).filter(isModuleKey));
   await db.update(schema.businesses).set({ modules: chosen }).where(eq(schema.businesses.id, ctx.business.id));
-  // Reminders stop sending when their module goes off, so turning it back on later doesn't start emails unexpectedly.
-  if (before.has("reminders") && !chosen.includes("reminders")) await db.update(schema.businesses).set({ remindersOn: false }).where(eq(schema.businesses.id, ctx.business.id));
+  // Reminders stop sending whenever they end up off, including when e-invoicing (which they need) is turned off,
+  // so turning modules back on later never restarts emails nobody switched back on.
+  if (hasModule(ctx.business, "reminders") && !enabledModules(chosen).has("reminders")) await db.update(schema.businesses).set({ remindersOn: false }).where(eq(schema.businesses.id, ctx.business.id));
   const added = chosen.filter((k) => !before.has(k)), removed = [...before].filter((k) => !chosen.includes(k));
   await audit({ action: "modules.changed", userId: ctx.user.id, businessId: ctx.business.id, meta: { on: added, off: removed } });
   revalidatePath("/", "layout");
