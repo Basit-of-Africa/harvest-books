@@ -70,3 +70,47 @@ test("withholding tax nets the cash, and the lock date closes the period", { ski
     await db.delete(schema.businesses).where(eq(schema.businesses.id, b.id));
   }
 });
+
+test("a closed period blocks invoice signing and bank lines before anything is sent or saved", { skip }, async () => {
+  const db = getDb();
+  const { saveInvoice, signWithNrs, validateWithNrs, recordSignature } = await import("../src/lib/invoices");
+  const { importStatement } = await import("../src/lib/bank");
+  const { LockedPeriodError } = await import("../src/lib/posting");
+  const [b] = await db.insert(schema.businesses).values({ name: "Lock invoice test " + Date.now() }).returning();
+  const [u] = await db.insert(schema.users).values({ email: `lock-${Date.now()}@example.test`, name: "Lock tester", passwordHash: "x" }).returning();
+  await seedChart(db, b.id);
+  try {
+    const customer = { name: "Buyer Ltd", tin: "12345678-0001", email: "", phone: "", street: "1 Road", city: "Ibadan", postalCode: "", country: "NG" };
+    const draft = (issueDate: string, number: string) => ({
+      kind: "invoice", transactionType: "B2B", number, issueDate, issueTime: "09:00:00", dueDate: null, paymentMeans: "Bank transfer",
+      paymentStatus: "PENDING", customer, note: "", refIrn: "", refDate: null,
+      lines: [{ name: "Maize", description: "", hsCode: "1005", category: "", quantity: 1, unit: "bag", price: 1000, discount: 0, taxCategory: "STANDARD_VAT" }],
+    });
+    const id = await saveInvoice(b, u.id, draft("2026-03-10", "T-1"));
+    await db.update(schema.businesses).set({ lockDate: "2026-03-31" }).where(eq(schema.businesses.id, b.id));
+    await assert.rejects(() => saveInvoice(b, u.id, draft("2026-03-11", "T-2")), LockedPeriodError, "no new draft in a closed month");
+    await assert.rejects(() => saveInvoice(b, u.id, draft("2026-04-02", "T-1"), id), LockedPeriodError, "can't edit one out of a closed month either");
+
+    const get = async () => (await db.select().from(schema.invoices).where(eq(schema.invoices.id, id)))[0]!;
+    const v = await validateWithNrs(b, await get());
+    assert.equal(v.ok, false); assert.match(v.message, /closed/);
+    await db.update(schema.invoices).set({ nrsStatus: "validated" }).where(eq(schema.invoices.id, id));
+    const s = await signWithNrs(b, await get());
+    assert.equal(s.ok, false); assert.match(s.message, /closed/);
+    const m = await recordSignature(b, await get(), "CSID", "QR", "2026-03-10");
+    assert.equal(m.ok, false);
+    assert.equal((await get()).nrsStatus, "validated", "still unsigned");
+    const calls = await db.select().from(schema.nrsLogs).where(eq(schema.nrsLogs.invoiceId, id));
+    assert.equal(calls.length, 0, "NRS was never called");
+
+    const csv = "Date,Description,Debit,Credit,Balance\n30/03/2026,OLD CHARGE,50.00,,1000.00\n02/04/2026,NEW CHARGE,25.00,,975.00\n";
+    const r = await importStatement(b.id, u.id, "mixed.csv", csv, undefined);
+    assert.equal(r.added, 1); assert.equal(r.closed, 1);
+    const lines = await db.select().from(schema.bankLines).where(eq(schema.bankLines.businessId, b.id));
+    assert.deepEqual(lines.map((l) => String(l.date)), ["2026-04-02"]);
+    await assert.rejects(() => importStatement(b.id, u.id, "old.csv", "Date,Description,Debit,Credit,Balance\n29/03/2026,OLDER,10.00,,990.00\n", undefined), LockedPeriodError);
+  } finally {
+    await db.delete(schema.businesses).where(eq(schema.businesses.id, b.id));
+    await db.delete(schema.users).where(eq(schema.users.id, u.id));
+  }
+});
